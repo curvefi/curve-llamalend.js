@@ -150,6 +150,14 @@ export const gasSum = (gas: number[], currentGas: number | number[]): number[] =
     return gas;
 }
 
+export const smartMul = (gas: number | number[], factor: number): number | number[] => {
+    if(Array.isArray(gas)) {
+        return [gas[0] * factor, gas[1] * factor];
+    } else {
+        return gas * factor;
+    }
+}
+
 export const _getAddress = function (this: Llamalend, address: string): string {
     address = address || this.signerAddress;
     if (!address) throw Error("Need to connect wallet or pass address into args");
@@ -330,7 +338,7 @@ export const ensureAllowanceEstimateGas = async function (this: Llamalend, coins
             const _approveAmount = isMax ? MAX_ALLOWANCE : _amounts[i];
             if (await _approveRequiresReset.call(this, contract, coinAddresses[i], spender, _allowance[i], _approveAmount, resettable)) {
                 const resetGas = smartNumber(await contract.approve.estimateGas(spender, 0, this.constantOptions));
-                gas = gasSum(gas, resetGas);
+                gas = gasSum(gas, smartMul(resetGas, 2));
             } else {
                 const currentGas = smartNumber(await contract.approve.estimateGas(spender, _approveAmount, this.constantOptions));
                 gas = gasSum(gas, currentGas);
