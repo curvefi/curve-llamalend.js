@@ -285,10 +285,10 @@ const _approveRequiresReset = async function (
     spender: string,
     _currentAllowance: bigint,
     _approveAmount: bigint,
-    resettable: Set<string>
+    resettable: Set<string> | void
 ): Promise<boolean> {
     if (_currentAllowance === BigInt(0)) return false;
-    if (resettable.has(coin.toLowerCase())) return true;
+    if (resettable?.has(coin.toLowerCase())) return true;
     try {
         await contract.approve.staticCall(spender, _approveAmount, this.constantOptions);
         return false;
@@ -302,7 +302,7 @@ const _approveRequiresReset = async function (
 export const _ensureAllowance = async function (this: Llamalend, coins: string[], _amounts: bigint[], spender: string, isMax = false): Promise<string[]> {
     const address = this.signerAddress;
     const _allowance: bigint[] = await _getAllowance.call(this, coins, address, spender);
-    const resettable = await _getResettableApprovalTokens(this.constants.NETWORK_NAME);
+    const resettable = await _getResettableApprovalTokens(this.constants.NETWORK_NAME).catch(console.warn);
 
     const txHashes: string[] = []
     for (let i = 0; i < _allowance.length; i++) {
@@ -331,7 +331,7 @@ export const ensureAllowanceEstimateGas = async function (this: Llamalend, coins
     const decimals = _getCoinDecimals.call(this, coinAddresses).map((item) => Number(item));
     const _amounts = amounts.map((a, i) => parseUnits(a, decimals[i]));
     const _allowance: bigint[] = await _getAllowance.call(this, coinAddresses, this.signerAddress, spender);
-    const resettable = await _getResettableApprovalTokens(this.constants.NETWORK_NAME);
+    const resettable = await _getResettableApprovalTokens(this.constants.NETWORK_NAME).catch(console.warn);
 
     let gas = [0,0];
     for (let i = 0; i < _allowance.length; i++) {
