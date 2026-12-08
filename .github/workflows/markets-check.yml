@@ -1,0 +1,24 @@
+name: Markets API vs Chain
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  markets-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Compare markets (API vs on-chain)
+        run: npm test
+        env:
+          # Optional private RPCs; falls back to public nodes when unset.
+          ETH_RPC_URL: ${{ secrets.ETH_RPC_URL }}
+          OP_RPC_URL: ${{ secrets.OP_RPC_URL }}
