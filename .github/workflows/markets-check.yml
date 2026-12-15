@@ -2,12 +2,10 @@ name: Markets API vs Chain
 
 on:
   push:
-  pull_request:
   workflow_dispatch:
 
 jobs:
   markets-check:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
