@@ -19,10 +19,10 @@
     "lint:fix": "eslint src --ext .ts --fix",
     "watch": "tsc --watch",
     "watch:lib": "rm -rf lib && tsc --watch --project tsconfig.build.json",
-    "test": "mocha --node-option import=tsx --node-option env-file-if-exists=.env --timeout 600000 test/marketsApiVsChain.test.ts"
+    "test": "mocha --color --node-option import=tsx --node-option env-file-if-exists=.env --timeout 600000 test/marketsApiVsChain.test.ts"
   },
   "engines": {
-    "node": "24"
+    "node": "24 || 26"
   },
   "type": "module",
   "devDependencies": {

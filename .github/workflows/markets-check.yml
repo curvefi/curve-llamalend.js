@@ -1,0 +1,22 @@
+name: Markets API vs Chain
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  markets-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Run tests
+        run: npm test
+        env:
+          ETH_RPC_URL: ${{ secrets.ETH_RPC_URL }}
+          OP_RPC_URL: ${{ secrets.OP_RPC_URL }}

@@ -1,15 +1,17 @@
+import { appendFileSync } from "node:fs";
 import { assert } from "chai";
 import { ethers } from "ethers";
-import { createLlamalend } from "../src/index.js";
-import type { LendMarketTemplate } from "../src/lendMarkets/index.js";
-import type { MintMarketTemplate } from "../src/mintMarkets/index.js";
+import { MAINNET_V2_API_BLACKLIST } from "../src/lendMarkets/fetch/fetchLendMarkets.js";
+import { Llamalend } from "../src/llamalend.js";
+import { getLendMarket, type LendMarketTemplate } from "../src/lendMarkets/index.js";
+import { getMintMarket, type MintMarketTemplate } from "../src/mintMarkets/index.js";
 
 /**
  * Compares markets fetched via the Curve API against markets fetched directly
  * from the blockchain, for both mint markets (crvUSD, mainnet only) and lend
  * markets (LlamaLend one-way markets, mainnet + Optimism).
  *
- * Each comparison uses two independent `createLlamalend()` instances (one per
+ * Each comparison uses two independent `Llamalend` instances (one per
  * data source) so that market objects are never cached/reused across fetches -
  * this guarantees we are really comparing two independently fetched datasets.
  */
@@ -17,11 +19,26 @@ import type { MintMarketTemplate } from "../src/mintMarkets/index.js";
 const ETH_RPC_URL = process.env.ETH_RPC_URL || "https://ethereum-rpc.publicnode.com";
 const OP_RPC_URL = process.env.OP_RPC_URL || "https://optimism-rpc.publicnode.com";
 
-type LlamalendInstance = ReturnType<typeof createLlamalend>;
+const failedRpcs = new Map<string, Error>();
 
-async function createInstance(url: string): Promise<LlamalendInstance> {
-    const instance = createLlamalend();
-    await instance.init("JsonRpc", { url }, { gasPrice: 0 });
+async function createInstance(url: string): Promise<Llamalend> {
+    const previousFailure = failedRpcs.get(url);
+    if (previousFailure) throw previousFailure;
+
+    const instance = new Llamalend();
+    try {
+        await instance.init("JsonRpc", { url }, { gasPrice: 0 });
+    } catch (error) {
+        instance.provider?.destroy();
+        const name = url === ETH_RPC_URL ? "ETH_RPC_URL" : "OP_RPC_URL";
+        const status = ethers.isError(error, "SERVER_ERROR") ? error.response?.statusCode : undefined;
+        const code = error instanceof Error && "code" in error ? error.code : undefined;
+        if (!status && !code) throw error;
+        const reason = status ? `HTTP ${status}` : code;
+        const failure = new Error(`Failed to initialize ${name} (${reason}). Check the RPC endpoint.`);
+        failedRpcs.set(url, failure);
+        throw failure;
+    }
     return instance;
 }
 
@@ -85,28 +102,28 @@ function snapshotLendMarket(market: LendMarketTemplate<"v1"> | LendMarketTemplat
     };
 }
 
-function collectLendSnapshots(instance: LlamalendInstance): Map<string, LendMarketSnapshot> {
+function collectLendSnapshots(instance: Llamalend): Map<string, LendMarketSnapshot> {
     const snapshots = new Map<string, LendMarketSnapshot>();
-    for (const id of instance.lendMarkets.getMarketList()) {
-        const market = instance.getLendMarket(id);
+    for (const id of instance.getLendMarketList()) {
+        const market = getLendMarket.call(instance, id);
         snapshots.set(toLower(market.addresses.vault), snapshotLendMarket(market));
     }
     return snapshots;
 }
 
-function collectLendNames(instance: LlamalendInstance): Map<string, string> {
+function collectLendNames(instance: Llamalend): Map<string, string> {
     const names = new Map<string, string>();
-    for (const id of instance.lendMarkets.getMarketList()) {
-        const market = instance.getLendMarket(id);
+    for (const id of instance.getLendMarketList()) {
+        const market = getLendMarket.call(instance, id);
         names.set(toLower(market.addresses.vault), market.name);
     }
     return names;
 }
 
-function collectLendIds(instance: LlamalendInstance): Map<string, string> {
+function collectLendIds(instance: Llamalend): Map<string, string> {
     const ids = new Map<string, string>();
-    for (const id of instance.lendMarkets.getMarketList()) {
-        const market = instance.getLendMarket(id);
+    for (const id of instance.getLendMarketList()) {
+        const market = getLendMarket.call(instance, id);
         ids.set(toLower(market.addresses.vault), id);
     }
     return ids;
@@ -134,10 +151,10 @@ function snapshotMintMarket(market: MintMarketTemplate): MintMarketSnapshot {
     };
 }
 
-function collectMintSnapshots(instance: LlamalendInstance): Map<string, MintMarketSnapshot> {
+function collectMintSnapshots(instance: Llamalend): Map<string, MintMarketSnapshot> {
     const snapshots = new Map<string, MintMarketSnapshot>();
-    for (const id of instance.mintMarkets.getMarketList()) {
-        const market = instance.getMintMarket(id);
+    for (const id of instance.getMintMarketList()) {
+        const market = getMintMarket.call(instance, id);
         snapshots.set(toLower(market.controller), snapshotMintMarket(market));
     }
     return snapshots;
@@ -146,10 +163,10 @@ function collectMintSnapshots(instance: LlamalendInstance): Map<string, MintMark
 // Mint market ids are derived from the collateral symbol (e.g. "wsteth"), not
 // from list position, so they're more stable than lend market ids - but this
 // still deserves an explicit check (see `assertSameIdForSameMarket`).
-function collectMintIds(instance: LlamalendInstance): Map<string, string> {
+function collectMintIds(instance: Llamalend): Map<string, string> {
     const ids = new Map<string, string>();
-    for (const id of instance.mintMarkets.getMarketList()) {
-        const market = instance.getMintMarket(id);
+    for (const id of instance.getMintMarketList()) {
+        const market = getMintMarket.call(instance, id);
         ids.set(toLower(market.controller), id);
     }
     return ids;
@@ -195,11 +212,14 @@ function assertSameIdForSameMarket(
     chainIds: Map<string, string>,
     label: string
 ): void {
+    const mismatches: string[] = [];
     for (const [key, apiId] of apiIds) {
         const chainId = chainIds.get(key);
-        assert.isDefined(chainId, `${label}: market ${key} has an API id but no on-chain id`);
-        assert.equal(chainId, apiId, `${label}: market ${key} got id "${apiId}" via API but "${chainId}" via blockchain`);
+        if (chainId !== apiId) {
+            mismatches.push(`${key}: API=${apiId}, on-chain=${chainId ?? "missing"}`);
+        }
     }
+    assert.isEmpty(mismatches, `${label}: ${mismatches.length} market ID mismatch(es)\n${mismatches.join("\n")}`);
 }
 
 // Non-fatal: reports on-chain markets that the API doesn't know about yet, so
@@ -213,77 +233,180 @@ function warnAboutChainOnlyMarkets<T>(
     const chainOnly = [...chainSnapshots.keys()].filter((key) => !apiSnapshots.has(key));
     if (chainOnly.length > 0) {
         console.log(
-            `      !! [${label}] ${chainOnly.length} market(s) exist on-chain but are not (yet) returned by the API: ${chainOnly.join(", ")}`
+            `      !! [${label}] ${chainOnly.length} market(s) exist on-chain but are not returned by the API: ${chainOnly.join(", ")}`
         );
     }
 }
 
-const summary: string[] = [];
+type SummaryRow = {
+    label: string;
+    api?: number;
+    chain?: number;
+    knownMissing?: number;
+    passed: number;
+    failed: boolean;
+};
 
-function recordSummary(label: string, api: number, chain: number): void {
-    const line = `${label}: API=${api}, on-chain=${chain}`;
-    summary.push(line);
-    console.log(`      -> [${line}]`);
+const summary: SummaryRow[] = [];
+
+function trackDataset(label: string): SummaryRow {
+    const row: SummaryRow = { label, passed: 0, failed: false };
+    before(function () {
+        summary.push(row);
+    });
+    afterEach(function () {
+        if (this.currentTest?.state === "passed") row.passed++;
+        else row.failed = true;
+    });
+    return row;
 }
 
-function recordOnChainOnlySummary(label: string, count: number): void {
-    const line = `${label}: on-chain=${count} (no API for this data set)`;
-    summary.push(line);
-    console.log(`      -> [${line}]`);
+function summaryCells(row: SummaryRow): string[] {
+    const status = row.failed || !row.passed ? "✘" :
+        row.api !== undefined && row.api + (row.knownMissing ?? 0) !== row.chain ? "⚠ Chain only" :
+        row.knownMissing ? `✔ ${row.knownMissing} blacklisted` : "✔";
+    return [row.label, row.api?.toString() ?? "—", row.chain?.toString() ?? "—", status];
+}
+
+function printConsoleSummary(): void {
+    const header = ["Dataset", "API", "On-chain", "Status"];
+    const align: Array<"l" | "r" | "c"> = ["l", "r", "r", "c"];
+    const rows = summary.map(summaryCells);
+    const widths = header.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i].length)));
+
+    const pad = (s: string, w: number, a: "l" | "r" | "c"): string => {
+        const gap = w - s.length;
+        if (a === "r") return " ".repeat(gap) + s;
+        if (a === "c") return " ".repeat(Math.floor(gap / 2)) + s + " ".repeat(gap - Math.floor(gap / 2));
+        return s + " ".repeat(gap);
+    };
+    const border = (l: string, m: string, r: string): string =>
+        l + widths.map((w) => "─".repeat(w + 2)).join(m) + r;
+    const rowLine = (cells: string[]): string =>
+        "│" + cells.map((c, i) => ` ${pad(c, widths[i], align[i])} `).join("│") + "│";
+
+    console.log("\n  Markets checked summary:\n");
+    console.log("  " + border("┌", "┬", "┐"));
+    console.log("  " + rowLine(header));
+    console.log("  " + border("├", "┼", "┤"));
+    for (const r of rows) console.log("  " + rowLine(r));
+    console.log("  " + border("└", "┴", "┘"));
+    console.log("");
+}
+
+function writeStepSummary(): void {
+    const path = process.env.GITHUB_STEP_SUMMARY;
+    if (!path) return;
+
+    const lines = [
+        "## Markets: API vs Chain",
+        "",
+        "| Dataset | API | On-chain | Status |",
+        "| --- | ---: | ---: | :---: |",
+    ];
+    for (const row of summary) {
+        lines.push(`| ${summaryCells(row).join(" | ")} |`);
+    }
+    lines.push("");
+
+    appendFileSync(path, lines.join("\n") + "\n");
 }
 
 describe("Markets: API vs Blockchain", function () {
     this.timeout(600000);
 
     after(function () {
-        console.log("\n  Markets checked summary:");
-        for (const line of summary) {
-            console.log(`    - ${line}`);
-        }
-        console.log("");
+        printConsoleSummary();
+        writeStepSummary();
     });
 
-    describe("Mainnet lend markets (v1)", function () {
-        let apiSnapshots: Map<string, LendMarketSnapshot>;
-        let chainSnapshots: Map<string, LendMarketSnapshot>;
-        let apiNames: Map<string, string>;
-        let chainNames: Map<string, string>;
-        let apiIds: Map<string, string>;
-        let chainIds: Map<string, string>;
+    function checkLendMarkets(network: string, url: string, version: "v1" | "v2") {
+        const label = `${network} lend ${version}`;
+        const blacklist = network === "mainnet" && version === "v2" ? MAINNET_V2_API_BLACKLIST : undefined;
+        describe(`${network} lend markets (${version})`, function () {
+            const row = trackDataset(label);
+            let apiSnapshots: Map<string, LendMarketSnapshot>;
+            let chainSnapshots: Map<string, LendMarketSnapshot>;
+            let apiNames: Map<string, string>;
+            let chainNames: Map<string, string>;
+            let apiIds: Map<string, string>;
+            let chainIds: Map<string, string>;
 
-        before(async function () {
-            const apiInstance = await createInstance(ETH_RPC_URL);
-            await apiInstance.lendMarkets.fetchMarkets({ useApi: true, version: "v1" });
-            apiSnapshots = collectLendSnapshots(apiInstance);
-            apiNames = collectLendNames(apiInstance);
-            apiIds = collectLendIds(apiInstance);
+            before(async function () {
+                const apiInstance = await createInstance(url);
+                await apiInstance.fetchLendMarkets({ useApi: true, version });
+                apiSnapshots = collectLendSnapshots(apiInstance);
+                row.api = apiSnapshots.size;
+                apiNames = collectLendNames(apiInstance);
+                apiIds = collectLendIds(apiInstance);
 
-            const chainInstance = await createInstance(ETH_RPC_URL);
-            await chainInstance.lendMarkets.fetchMarkets({ useApi: false, version: "v1" });
-            chainSnapshots = collectLendSnapshots(chainInstance);
-            chainNames = collectLendNames(chainInstance);
-            chainIds = collectLendIds(chainInstance);
+                const chainInstance = await createInstance(url);
+                await chainInstance.fetchLendMarkets({ useApi: false, version });
+                chainSnapshots = collectLendSnapshots(chainInstance);
+                chainNames = collectLendNames(chainInstance);
+                chainIds = collectLendIds(chainInstance);
 
-            recordSummary("mainnet lend v1", apiSnapshots.size, chainSnapshots.size);
-            warnAboutChainOnlyMarkets(apiSnapshots, chainSnapshots, "mainnet lend v1");
+                row.chain = chainSnapshots.size;
+                if (!blacklist) warnAboutChainOnlyMarkets(apiSnapshots, chainSnapshots, label);
+            });
+
+            if (version === "v2") {
+                it("every v2 market has valid addresses and coin data", function () {
+                    for (const [vault, market] of chainSnapshots) {
+                        assert.equal(market.version, "v2");
+                        assert.equal(market.addresses.vault, vault);
+
+                        (["amm", "controller", "borrowed_token", "collateral_token", "monetary_policy", "vault"] as const)
+                            .forEach((key) => {
+                                assert.notEqual(
+                                    market.addresses[key],
+                                    toLower(ethers.ZeroAddress),
+                                    `v2 market ${vault}: ${key} should not be the zero address`
+                                );
+                            });
+
+                        assert.isNotEmpty(market.borrowed_token.symbol, `v2 market ${vault}: borrowed token symbol is empty`);
+                        assert.isAbove(market.borrowed_token.decimals, 0, `v2 market ${vault}: borrowed token decimals invalid`);
+                        assert.isNotEmpty(market.collateral_token.symbol, `v2 market ${vault}: collateral token symbol is empty`);
+                        assert.isAbove(market.collateral_token.decimals, 0, `v2 market ${vault}: collateral token decimals invalid`);
+                    }
+                });
+            }
+
+            if (blacklist) {
+                it("only omits known factory slots from the API", function () {
+                    const missing = new Map([...chainIds].filter(([vault]) => !apiIds.has(vault)));
+                    const totalMissing = missing.size;
+                    for (const [index, vault] of blacklist) {
+                        assert.equal(chainIds.get(vault), `one-way-market-v2-${index}`, `Invalid blacklist entry: ${vault}`);
+                        missing.delete(vault);
+                    }
+                    row.knownMissing = totalMissing - missing.size;
+                    assert.isEmpty([...missing], `Unexpected markets missing from API: ${JSON.stringify([...missing])}`);
+                });
+            }
+
+            it("matches markets fetched via API against markets fetched from the blockchain", function () {
+                const comparedCount = assertMatchingMarketSets(apiSnapshots, chainSnapshots, label);
+                this.test!.title += ` (${comparedCount} markets compared)`;
+            });
+
+            it("has a non-empty name for every market from both sources", function () {
+                for (const [vault, name] of apiNames) assert.isNotEmpty(name, `API name missing for vault ${vault}`);
+                for (const [vault, name] of chainNames) assert.isNotEmpty(name, `on-chain name missing for vault ${vault}`);
+            });
+
+            it("assigns the same id to the same market regardless of fetch source", function () {
+                assertSameIdForSameMarket(apiIds, chainIds, label);
+            });
         });
+    }
 
-        it("matches markets fetched via API against markets fetched from the blockchain", function () {
-            const comparedCount = assertMatchingMarketSets(apiSnapshots, chainSnapshots, "mainnet lend markets");
-            this.test!.title += ` (${comparedCount} markets compared)`;
-        });
-
-        it("has a non-empty name for every market from both sources", function () {
-            for (const [vault, name] of apiNames) assert.isNotEmpty(name, `API name missing for vault ${vault}`);
-            for (const [vault, name] of chainNames) assert.isNotEmpty(name, `on-chain name missing for vault ${vault}`);
-        });
-
-        it("assigns the same id to the same market regardless of fetch source", function () {
-            assertSameIdForSameMarket(apiIds, chainIds, "mainnet lend markets");
-        });
-    });
+    checkLendMarkets("mainnet", ETH_RPC_URL, "v1");
+    checkLendMarkets("mainnet", ETH_RPC_URL, "v2");
 
     describe("Mainnet mint markets (crvUSD)", function () {
+        const row = trackDataset("mainnet mint markets");
         let apiSnapshots: Map<string, MintMarketSnapshot>;
         let chainSnapshots: Map<string, MintMarketSnapshot>;
         let apiIds: Map<string, string>;
@@ -291,16 +414,17 @@ describe("Markets: API vs Blockchain", function () {
 
         before(async function () {
             const apiInstance = await createInstance(ETH_RPC_URL);
-            await apiInstance.mintMarkets.fetchMintMarkets({ useApi: true });
+            await apiInstance.fetchMintMarkets({ useApi: true });
             apiSnapshots = collectMintSnapshots(apiInstance);
+            row.api = apiSnapshots.size;
             apiIds = collectMintIds(apiInstance);
 
             const chainInstance = await createInstance(ETH_RPC_URL);
-            await chainInstance.mintMarkets.fetchMintMarkets({ useApi: false });
+            await chainInstance.fetchMintMarkets({ useApi: false });
             chainSnapshots = collectMintSnapshots(chainInstance);
             chainIds = collectMintIds(chainInstance);
 
-            recordSummary("mainnet mint markets", apiSnapshots.size, chainSnapshots.size);
+            row.chain = chainSnapshots.size;
             warnAboutChainOnlyMarkets(apiSnapshots, chainSnapshots, "mainnet mint markets");
         });
 
@@ -314,83 +438,6 @@ describe("Markets: API vs Blockchain", function () {
         });
     });
 
-    describe("Optimism lend markets (v1)", function () {
-        let apiSnapshots: Map<string, LendMarketSnapshot>;
-        let chainSnapshots: Map<string, LendMarketSnapshot>;
-        let apiNames: Map<string, string>;
-        let chainNames: Map<string, string>;
-        let apiIds: Map<string, string>;
-        let chainIds: Map<string, string>;
-
-        before(async function () {
-            const apiInstance = await createInstance(OP_RPC_URL);
-            await apiInstance.lendMarkets.fetchMarkets({ useApi: true, version: "v1" });
-            apiSnapshots = collectLendSnapshots(apiInstance);
-            apiNames = collectLendNames(apiInstance);
-            apiIds = collectLendIds(apiInstance);
-
-            const chainInstance = await createInstance(OP_RPC_URL);
-            await chainInstance.lendMarkets.fetchMarkets({ useApi: false, version: "v1" });
-            chainSnapshots = collectLendSnapshots(chainInstance);
-            chainNames = collectLendNames(chainInstance);
-            chainIds = collectLendIds(chainInstance);
-
-            recordSummary("optimism lend v1", apiSnapshots.size, chainSnapshots.size);
-            warnAboutChainOnlyMarkets(apiSnapshots, chainSnapshots, "optimism lend v1");
-        });
-
-        it("matches markets fetched via API against markets fetched from the blockchain", function () {
-            const comparedCount = assertMatchingMarketSets(apiSnapshots, chainSnapshots, "optimism lend markets");
-            this.test!.title += ` (${comparedCount} markets compared)`;
-        });
-
-        it("has a non-empty name for every market from both sources", function () {
-            for (const [vault, name] of apiNames) assert.isNotEmpty(name, `API name missing for vault ${vault}`);
-            for (const [vault, name] of chainNames) assert.isNotEmpty(name, `on-chain name missing for vault ${vault}`);
-        });
-
-        it("assigns the same id to the same market regardless of fetch source", function () {
-            assertSameIdForSameMarket(apiIds, chainIds, "optimism lend markets");
-        });
-    });
-
-    // LlamaLend v2 has no API yet (fetchMarkets throws for useApi:true + version:'v2'),
-    // so instead of an API-vs-chain comparison this is an on-chain sanity check.
-    describe("Optimism lend markets (v2, LlamaLend v2, on-chain only)", function () {
-        let snapshots: Map<string, LendMarketSnapshot>;
-
-        before(async function () {
-            const instance = await createInstance(OP_RPC_URL);
-            await instance.lendMarkets.fetchMarkets({ useApi: false, version: "v2" });
-            snapshots = collectLendSnapshots(instance);
-
-            recordOnChainOnlySummary("optimism lend v2", snapshots.size);
-        });
-
-        it("finds at least one v2 market on-chain", function () {
-            assert.isAbove(snapshots.size, 0, "No v2 markets found on Optimism");
-            this.test!.title += ` (found ${snapshots.size})`;
-        });
-
-        it("every v2 market has valid addresses and coin data", function () {
-            for (const [vault, market] of snapshots) {
-                assert.equal(market.version, "v2");
-                assert.equal(market.addresses.vault, vault);
-
-                (["amm", "controller", "borrowed_token", "collateral_token", "monetary_policy", "vault"] as const)
-                    .forEach((key) => {
-                        assert.notEqual(
-                            market.addresses[key],
-                            toLower(ethers.ZeroAddress),
-                            `v2 market ${vault}: ${key} should not be the zero address`
-                        );
-                    });
-
-                assert.isNotEmpty(market.borrowed_token.symbol, `v2 market ${vault}: borrowed token symbol is empty`);
-                assert.isAbove(market.borrowed_token.decimals, 0, `v2 market ${vault}: borrowed token decimals invalid`);
-                assert.isNotEmpty(market.collateral_token.symbol, `v2 market ${vault}: collateral token symbol is empty`);
-                assert.isAbove(market.collateral_token.decimals, 0, `v2 market ${vault}: collateral token decimals invalid`);
-            }
-        });
-    });
+    checkLendMarkets("optimism", OP_RPC_URL, "v1");
+    checkLendMarkets("optimism", OP_RPC_URL, "v2");
 });

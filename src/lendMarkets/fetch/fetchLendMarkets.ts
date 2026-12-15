@@ -3,6 +3,10 @@ import type { ICoin, IDict } from "../../interfaces.js";
 import { getFactoryMarketDataV1, getFactoryMarketDataV2, getFactoryMarketDataByAPI } from "./fetchFactoryData.js";
 import { setupLendMarketContracts } from "../setupContracts.js";
 
+export const MAINNET_V2_API_BLACKLIST: ReadonlyMap<number, string> = new Map([
+    [5, "0x1155bd095fe60a03f8dbb527303ae71e2d5a2bec"], // WOUSD/crvUSD
+]);
+
 const registerMarkets = (
     llamalend: Llamalend,
     names: string[],
@@ -14,8 +18,10 @@ const registerMarkets = (
     vaults: string[],
     gauges: string[],
     COIN_DATA: IDict<ICoin>,
-    version: 'v1' | 'v2'
+    version: 'v1' | 'v2',
+    apiBlacklist?: ReadonlyMap<number, string>
 ) => {
+    let factoryIndex = 0;
     amms.forEach((amm: string, index: number) => {
         COIN_DATA[vaults[index]] = {
             address: vaults[index],
@@ -49,7 +55,11 @@ const registerMarkets = (
         setupLendMarketContracts(llamalend, marketData);
 
         if (version === 'v2') {
-            llamalend.constants.ONE_WAY_MARKETS_V2[`one-way-market-v2-${index}`] = marketData;
+            while (apiBlacklist?.has(factoryIndex) && apiBlacklist.get(factoryIndex) !== vaults[index]) {
+                factoryIndex++;
+            }
+            llamalend.constants.ONE_WAY_MARKETS_V2[`one-way-market-v2-${factoryIndex}`] = marketData;
+            factoryIndex++;
         } else {
             llamalend.constants.ONE_WAY_MARKETS[`one-way-market-${index}`] = marketData;
         }
@@ -77,5 +87,6 @@ export const fetchOneWayMarketsByAPI = async (llamalend: Llamalend, version: 'v1
         llamalend.constants.DECIMALS[c] = COIN_DATA[c].decimals;
     }
 
-    registerMarkets(llamalend, names, amms, controllers, borrowed_tokens, collateral_tokens, monetary_policies, vaults, gauges, COIN_DATA, version);
+    const apiBlacklist = llamalend.chainId === 1 && version === 'v2' ? MAINNET_V2_API_BLACKLIST : undefined;
+    registerMarkets(llamalend, names, amms, controllers, borrowed_tokens, collateral_tokens, monetary_policies, vaults, gauges, COIN_DATA, version, apiBlacklist);
 };
