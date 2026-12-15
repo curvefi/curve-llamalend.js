@@ -350,6 +350,29 @@ describe("Markets: API vs Blockchain", function () {
                 if (!blacklist) warnAboutChainOnlyMarkets(apiSnapshots, chainSnapshots, label);
             });
 
+            if (version === "v2") {
+                it("every v2 market has valid addresses and coin data", function () {
+                    for (const [vault, market] of chainSnapshots) {
+                        assert.equal(market.version, "v2");
+                        assert.equal(market.addresses.vault, vault);
+
+                        (["amm", "controller", "borrowed_token", "collateral_token", "monetary_policy", "vault"] as const)
+                            .forEach((key) => {
+                                assert.notEqual(
+                                    market.addresses[key],
+                                    toLower(ethers.ZeroAddress),
+                                    `v2 market ${vault}: ${key} should not be the zero address`
+                                );
+                            });
+
+                        assert.isNotEmpty(market.borrowed_token.symbol, `v2 market ${vault}: borrowed token symbol is empty`);
+                        assert.isAbove(market.borrowed_token.decimals, 0, `v2 market ${vault}: borrowed token decimals invalid`);
+                        assert.isNotEmpty(market.collateral_token.symbol, `v2 market ${vault}: collateral token symbol is empty`);
+                        assert.isAbove(market.collateral_token.decimals, 0, `v2 market ${vault}: collateral token decimals invalid`);
+                    }
+                });
+            }
+
             if (blacklist) {
                 it("only omits known factory slots from the API", function () {
                     const missing = new Map([...chainIds].filter(([vault]) => !apiIds.has(vault)));
@@ -416,43 +439,5 @@ describe("Markets: API vs Blockchain", function () {
     });
 
     checkLendMarkets("optimism", OP_RPC_URL, "v1");
-
-    describe("Optimism lend markets (v2, LlamaLend v2, on-chain only)", function () {
-        const row = trackDataset("optimism lend v2");
-        let snapshots: Map<string, LendMarketSnapshot>;
-
-        before(async function () {
-            const instance = await createInstance(OP_RPC_URL);
-            await instance.fetchLendMarkets({ useApi: false, version: "v2" });
-            snapshots = collectLendSnapshots(instance);
-
-            row.chain = snapshots.size;
-        });
-
-        it("finds at least one v2 market on-chain", function () {
-            assert.isAbove(snapshots.size, 0, "No v2 markets found on Optimism");
-            this.test!.title += ` (found ${snapshots.size})`;
-        });
-
-        it("every v2 market has valid addresses and coin data", function () {
-            for (const [vault, market] of snapshots) {
-                assert.equal(market.version, "v2");
-                assert.equal(market.addresses.vault, vault);
-
-                (["amm", "controller", "borrowed_token", "collateral_token", "monetary_policy", "vault"] as const)
-                    .forEach((key) => {
-                        assert.notEqual(
-                            market.addresses[key],
-                            toLower(ethers.ZeroAddress),
-                            `v2 market ${vault}: ${key} should not be the zero address`
-                        );
-                    });
-
-                assert.isNotEmpty(market.borrowed_token.symbol, `v2 market ${vault}: borrowed token symbol is empty`);
-                assert.isAbove(market.borrowed_token.decimals, 0, `v2 market ${vault}: borrowed token decimals invalid`);
-                assert.isNotEmpty(market.collateral_token.symbol, `v2 market ${vault}: collateral token symbol is empty`);
-                assert.isAbove(market.collateral_token.decimals, 0, `v2 market ${vault}: collateral token decimals invalid`);
-            }
-        });
-    });
+    checkLendMarkets("optimism", OP_RPC_URL, "v2");
 });
