@@ -3,6 +3,11 @@ import type { ICoin, IDict } from "../../interfaces.js";
 import { getFactoryMarketDataV1, getFactoryMarketDataV2, getFactoryMarketDataByAPI } from "./fetchFactoryData.js";
 import { setupLendMarketContracts } from "../setupContracts.js";
 
+export const LEND_MARKET_ID_PREFIX = {
+    v1: "one-way-market",
+    v2: "one-way-market-v2",
+} as const;
+
 export const MAINNET_V2_API_BLACKLIST: ReadonlyMap<number, string> = new Map([
     [5, "0x1155bd095fe60a03f8dbb527303ae71e2d5a2bec"], // WOUSD/crvUSD
 ]);
@@ -54,15 +59,19 @@ const registerMarkets = (
 
         setupLendMarketContracts(llamalend, marketData);
 
+        let id: string;
         if (version === 'v2') {
             while (apiBlacklist?.has(factoryIndex) && apiBlacklist.get(factoryIndex) !== vaults[index]) {
                 factoryIndex++;
             }
-            llamalend.constants.ONE_WAY_MARKETS_V2[`one-way-market-v2-${factoryIndex}`] = marketData;
+            id = `${LEND_MARKET_ID_PREFIX.v2}-${factoryIndex}`;
+            llamalend.constants.ONE_WAY_MARKETS_V2[id] = marketData;
             factoryIndex++;
         } else {
-            llamalend.constants.ONE_WAY_MARKETS[`one-way-market-${index}`] = marketData;
+            id = `${LEND_MARKET_ID_PREFIX.v1}-${index}`;
+            llamalend.constants.ONE_WAY_MARKETS[id] = marketData;
         }
+        llamalend.constants.LEND_MARKET_IDS[controllers[index]] = id;
     });
 };
 

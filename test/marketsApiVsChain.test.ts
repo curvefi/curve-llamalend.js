@@ -1,7 +1,10 @@
 import { appendFileSync } from "node:fs";
 import { assert } from "chai";
 import { ethers } from "ethers";
-import { MAINNET_V2_API_BLACKLIST } from "../src/lendMarkets/fetch/fetchLendMarkets.js";
+import { LLAMMAS } from "../src/constants/llammas.js";
+import { LEND_MARKET_ID_PREFIX, MAINNET_V2_API_BLACKLIST } from "../src/lendMarkets/fetch/fetchLendMarkets.js";
+import { getLendMarketByData } from "../src/lendMarkets/lendMarketConstructor.js";
+import { getMintMarketByData } from "../src/mintMarkets/mintMarketConstructor.js";
 import { Llamalend } from "../src/llamalend.js";
 import { getLendMarket, type LendMarketTemplate } from "../src/lendMarkets/index.js";
 import { getMintMarket, type MintMarketTemplate } from "../src/mintMarkets/index.js";
@@ -329,6 +332,14 @@ function writeStepSummary(): void {
 }
 
 describe("Market lookup by controller", function () {
+    it("updates the controller when replacing a mint market by data", function () {
+        const instance = new Llamalend();
+        const first = getMintMarketByData.call(instance, "custom", LLAMMAS.sfrxeth);
+        const next = getMintMarketByData.call(instance, "custom", LLAMMAS.wsteth);
+        assert.strictEqual(getMintMarket.call(instance, next.controller), next);
+        assert.throws(() => getMintMarket.call(instance, first.controller), /No market/);
+    });
+
     it("rejects unknown controllers without caching them", function () {
         const instance = new Llamalend();
         assert.throws(() => getMintMarket.call(instance, ethers.ZeroAddress), /controller .* found/);
@@ -353,6 +364,7 @@ describe("Markets: API vs Blockchain", function () {
         const blacklist = network === "mainnet" && version === "v2" ? MAINNET_V2_API_BLACKLIST : undefined;
         describe(`${network} lend markets (${version})`, function () {
             const row = trackDataset(label);
+            let apiInstance: Llamalend;
             let apiSnapshots: Map<string, LendMarketSnapshot>;
             let chainSnapshots: Map<string, LendMarketSnapshot>;
             let apiNames: Map<string, string>;
@@ -361,7 +373,7 @@ describe("Markets: API vs Blockchain", function () {
             let chainIds: Map<string, string>;
 
             before(async function () {
-                const apiInstance = await createInstance(url);
+                apiInstance = await createInstance(url);
                 await apiInstance.fetchLendMarkets({ useApi: true, version });
                 apiSnapshots = collectLendSnapshots(apiInstance);
                 row.api = apiSnapshots.size;
@@ -376,6 +388,19 @@ describe("Markets: API vs Blockchain", function () {
 
                 row.chain = chainSnapshots.size;
                 if (!blacklist) warnAboutChainOnlyMarkets(apiSnapshots, chainSnapshots, label);
+            });
+
+            it("updates the controller when replacing a lend market by data", function () {
+                const instance = new Llamalend();
+                const markets = version === "v2" ? apiInstance.constants.ONE_WAY_MARKETS_V2 : apiInstance.constants.ONE_WAY_MARKETS;
+                const [id] = Object.keys(markets);
+                const data = markets[id];
+                const first = getLendMarketByData.call(instance, id, data);
+                const next = getLendMarketByData.call(instance, id, {
+                    ...data, addresses: { ...data.addresses, controller: "0x0000000000000000000000000000000000000001" },
+                });
+                assert.strictEqual(getLendMarket.call(instance, next.addresses.controller), next);
+                assert.throws(() => getLendMarket.call(instance, first.addresses.controller), /not found/);
             });
 
             if (version === "v2") {
@@ -406,7 +431,7 @@ describe("Markets: API vs Blockchain", function () {
                     const missing = new Map([...chainIds].filter(([vault]) => !apiIds.has(vault)));
                     const totalMissing = missing.size;
                     for (const [index, vault] of blacklist) {
-                        assert.equal(chainIds.get(vault), `one-way-market-v2-${index}`, `Invalid blacklist entry: ${vault}`);
+                        assert.equal(chainIds.get(vault), `${LEND_MARKET_ID_PREFIX.v2}-${index}`, `Invalid blacklist entry: ${vault}`);
                         missing.delete(vault);
                     }
                     row.knownMissing = totalMissing - missing.size;
