@@ -57,6 +57,7 @@ const snapshotCoin = (coin: { address: string; symbol: string; decimals: number 
 });
 
 type LendMarketSnapshot = {
+    leverageZap: string;
     version: "v1" | "v2";
     addresses: {
         amm: string;
@@ -87,6 +88,7 @@ type LendMarketSnapshot = {
 //   bug in this library, so it's excluded here rather than failing the suite.
 function snapshotLendMarket(market: LendMarketTemplate<"v1"> | LendMarketTemplate<"v2">): LendMarketSnapshot {
     return {
+        leverageZap: market.getZapAddress(),
         version: market.version,
         addresses: {
             amm: toLower(market.addresses.amm),
@@ -105,7 +107,12 @@ function snapshotLendMarket(market: LendMarketTemplate<"v1"> | LendMarketTemplat
 function collectLendSnapshots(instance: Llamalend): Map<string, LendMarketSnapshot> {
     const snapshots = new Map<string, LendMarketSnapshot>();
     for (const id of instance.getLendMarketList()) {
-        const market = getLendMarket.call(instance, id);
+        const data = instance.constants.ONE_WAY_MARKETS[id] ?? instance.constants.ONE_WAY_MARKETS_V2[id];
+        const controller = ethers.getAddress(data.addresses.controller.toLowerCase());
+        const market = getLendMarket.call(instance, controller);
+        assert.strictEqual(market.id, id);
+        assert.strictEqual(getLendMarket.call(instance, id), market, id);
+        assert.strictEqual(getLendMarket.call(instance, controller.toLowerCase()), market, id);
         snapshots.set(toLower(market.addresses.vault), snapshotLendMarket(market));
     }
     return snapshots;
@@ -130,6 +137,8 @@ function collectLendIds(instance: Llamalend): Map<string, string> {
 }
 
 type MintMarketSnapshot = {
+    index?: number;
+    leverageZap: string;
     amm: string;
     controller: string;
     monetaryPolicy: string;
@@ -141,6 +150,8 @@ type MintMarketSnapshot = {
 
 function snapshotMintMarket(market: MintMarketTemplate): MintMarketSnapshot {
     return {
+        index: market.index,
+        leverageZap: market.getZapAddress(),
         amm: toLower(market.address),
         controller: toLower(market.controller),
         monetaryPolicy: toLower(market.monetaryPolicy),
@@ -154,7 +165,12 @@ function snapshotMintMarket(market: MintMarketTemplate): MintMarketSnapshot {
 function collectMintSnapshots(instance: Llamalend): Map<string, MintMarketSnapshot> {
     const snapshots = new Map<string, MintMarketSnapshot>();
     for (const id of instance.getMintMarketList()) {
-        const market = getMintMarket.call(instance, id);
+        const data = instance.constants.LLAMMAS[id];
+        const controller = ethers.getAddress(data.controller_address.toLowerCase());
+        const market = getMintMarket.call(instance, controller);
+        assert.strictEqual(market.id, id);
+        assert.strictEqual(getMintMarket.call(instance, id), market, id);
+        assert.strictEqual(getMintMarket.call(instance, controller.toLowerCase()), market, id);
         snapshots.set(toLower(market.controller), snapshotMintMarket(market));
     }
     return snapshots;
@@ -311,6 +327,18 @@ function writeStepSummary(): void {
 
     appendFileSync(path, lines.join("\n") + "\n");
 }
+
+describe("Market lookup by controller", function () {
+    it("rejects unknown controllers without caching them", function () {
+        const instance = new Llamalend();
+        assert.throws(() => getMintMarket.call(instance, ethers.ZeroAddress), /controller .* found/);
+        assert.throws(() => getLendMarket.call(instance, ethers.ZeroAddress), /controller .* not found/);
+        assert.throws(() => getMintMarket.call(instance, "constructor"), /No market/);
+        assert.throws(() => getLendMarket.call(instance, "__proto__"), /not found/);
+        assert.isEmpty(instance.mintMarkets);
+        assert.isEmpty(instance.lendMarkets);
+    });
+});
 
 describe("Markets: API vs Blockchain", function () {
     this.timeout(600000);

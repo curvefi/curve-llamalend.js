@@ -158,6 +158,20 @@ import llamalend from "@curvefi/llamalend-api";
 })()
 ```
 
+## Market lookup
+
+After loading markets, pass either a market ID or its controller address to
+`getMintMarket` or `getLendMarket` (v1 and v2). Addresses are case-insensitive.
+Both lookups return the same cached object and preserve the factory index used by leverage.
+
+```ts
+const mint = llamalend.getMintMarket("sfrxeth");
+llamalend.getMintMarket(mint.controller) === mint;
+
+const lend = llamalend.getLendMarket("one-way-market-0");
+llamalend.getLendMarket(lend.addresses.controller) === lend;
+```
+
 ## lendMarket
 
 ### lendMarket fields

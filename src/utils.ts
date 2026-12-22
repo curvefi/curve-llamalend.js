@@ -13,6 +13,23 @@ export const MAX_ACTIVE_BAND = BigInt("57896044618658097711785492504343953926634
 
 // Common
 
+export function findMarketEntry<T>(
+    markets: IDict<T>,
+    idOrController: string,
+    controllerOf: (market: T) => string
+): [string, T] | undefined {
+    if (Object.prototype.hasOwnProperty.call(markets, idOrController)) {
+        return [idOrController, markets[idOrController]];
+    }
+    if (!/^0x[0-9a-f]{40}$/i.test(idOrController)) return undefined;
+
+    const controller = idOrController.toLowerCase();
+    for (const id of Object.keys(markets)) {
+        if (controllerOf(markets[id]).toLowerCase() === controller) return [id, markets[id]];
+    }
+    return undefined;
+}
+
 export const createCall = (contract: ICurveContract, name: string, params: any[]): Call => {
     const _abi = contract.abi;
     const _name = name.split('-')[0];
