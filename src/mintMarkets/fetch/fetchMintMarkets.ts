@@ -16,7 +16,10 @@ export const fetchMintMarketsByAPI = async (llamalend: Llamalend): Promise<void>
     const existingControllers = new Set(
         Object.values(llamalend.constants.LLAMMAS).map((l) => l.controller_address)
     );
-    const newMarkets = data.filter((m) => !existingControllers.has(m.address.toLowerCase()));
+
+    const newMarkets = data
+        .filter((m) => !existingControllers.has(m.address.toLowerCase()))
+        .reverse();
 
     if (newMarkets.length === 0) return;
 
@@ -59,6 +62,7 @@ export const fetchMintMarketsByAPI = async (llamalend: Llamalend): Promise<void>
             is_deleverage_supported: true,
             index: N1 + i,
         };
+        llamalend.constants.MINT_MARKET_IDS[controllers[i]] = llammaId;
     }
 
     llamalend.constants.DECIMALS = {...llamalend.constants.DECIMALS, ...extractDecimals(llamalend.constants.LLAMMAS)}
@@ -145,6 +149,7 @@ export const fetchMintMarketsByBlockchain = async (llamalend: Llamalend): Promis
             is_deleverage_supported: true,
             index: N1 + i,
         };
+        llamalend.constants.MINT_MARKET_IDS[controllers[i]] = llammaId;
     }
 
     llamalend.constants.DECIMALS = {...llamalend.constants.DECIMALS, ...extractDecimals(llamalend.constants.LLAMMAS)}

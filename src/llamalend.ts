@@ -130,6 +130,8 @@ class Llamalend implements ILlamalend {
     options: { gasPrice?: number | bigint, maxFeePerGas?: number | bigint, maxPriorityFeePerGas?: number | bigint };
     L1WeightedGasPrice?: number;
     constants: {
+        MINT_MARKET_IDS: IDict<string>,
+        LEND_MARKET_IDS: IDict<string>,
         ONE_WAY_MARKETS: IDict<IOneWayMarket>,
         ONE_WAY_MARKETS_V2: IDict<IOneWayMarket>,
         DECIMALS: IDict<number>;
@@ -159,6 +161,8 @@ class Llamalend implements ILlamalend {
         this.constantOptions = { gasLimit: 12000000 }
         this.options = {};
         this.constants = {
+            LEND_MARKET_IDS: {},
+            MINT_MARKET_IDS: {},
             ONE_WAY_MARKETS: {},
             ONE_WAY_MARKETS_V2: {},
             LLAMMAS: {},
@@ -195,8 +199,10 @@ class Llamalend implements ILlamalend {
         this.constantOptions = { gasLimit: 12000000 }
         this.options = {};
         this.constants = {
+            LEND_MARKET_IDS: {},
             ONE_WAY_MARKETS: {},
             ONE_WAY_MARKETS_V2: {},
+            MINT_MARKET_IDS: Object.fromEntries(Object.entries(LLAMMAS).map(([id, data]) => [data.controller_address, id])),
             LLAMMAS: {...LLAMMAS},
             COINS: {},
             DECIMALS: {},
