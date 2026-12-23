@@ -18,6 +18,9 @@ import {
 import {Llamalend} from "../../../llamalend";
 import BigNumber from "bignumber.js";
 
+const limitDebt = (debt: bigint, limit: bigint | undefined) =>
+    limit !== undefined && debt > limit ? limit : debt;
+
 /**
  * LeverageZapV2 module for LendMarketTemplate
  * 
@@ -81,6 +84,13 @@ export abstract class LeverageZapV2BaseModule {
         _stateDebt: bigint,
         address: string,
     ): Promise<bigint>;
+
+    // The V2 zap checks the controller balance but does not account for remaining borrow capacity.
+    private async _getAvailableForBorrow(): Promise<bigint | undefined> {
+        if (this.market.version !== "v2") return undefined;
+        const { availableForBorrow } = await this.market.stats.capAndAvailable(false, false);
+        return parseUnits(BigNumber.max(availableForBorrow, 0).toFixed(), this.market.borrowed_token.decimals);
+    }
 
     protected _zapMaxBorrowableCall(
         _userCollateral: bigint, _leverageCollateral: bigint, N: number | bigint, _pAvg: bigint
@@ -171,18 +181,16 @@ export abstract class LeverageZapV2BaseModule {
         if (range > 0) this.market.prices.checkRange(range);
         const _userCollateral = parseUnits(userCollateral, this.market.collateral_token.decimals);
 
-        const oraclePriceBand = await this.market.prices.oraclePriceBand();
+        const [oraclePriceBand, _availableForBorrow] = await Promise.all([this.market.prices.oraclePriceBand(), this._getAvailableForBorrow()]);
         let pAvgBN = BN(await this.market.prices.calcTickPrice(oraclePriceBand)); // upper tick of oracle price band
         let maxBorrowablePrevBN = BN(0);
         let maxBorrowableBN = BN(0);
-        let _userEffectiveCollateral = BigInt(0);
         let _maxLeverageCollateral = BigInt(0);
 
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < 5 && _availableForBorrow !== BigInt(0); i++) {
             maxBorrowablePrevBN = maxBorrowableBN;
-            _userEffectiveCollateral = _userCollateral;
-            let _maxBorrowable = await this._zapMaxBorrowableCall(_userEffectiveCollateral, _maxLeverageCollateral, range, fromBN(pAvgBN));
-            _maxBorrowable = _applyLeverageDebtCut(_maxBorrowable)
+            let _maxBorrowable = await this._zapMaxBorrowableCall(_userCollateral, _maxLeverageCollateral, range, fromBN(pAvgBN));
+            _maxBorrowable = limitDebt(_applyLeverageDebtCut(_maxBorrowable), _availableForBorrow);
             if (_maxBorrowable === BigInt(0)) break;
             maxBorrowableBN = toBN(_maxBorrowable, this.market.borrowed_token.decimals);
 
@@ -201,7 +209,7 @@ export abstract class LeverageZapV2BaseModule {
             _maxLeverageCollateral = _maxAdditionalCollateral;
         }
 
-        const userEffectiveCollateralBN = maxBorrowableBN.gt(0) ? toBN(_userEffectiveCollateral, this.market.collateral_token.decimals) : BN(0);
+        const userEffectiveCollateralBN = toBN(_userCollateral, this.market.collateral_token.decimals);
         const maxLeverageCollateralBN = toBN(_maxLeverageCollateral, this.market.collateral_token.decimals);
         maxBorrowableBN = maxBorrowableBN.gt(0) ? maxBorrowableBN : BN(0);
 
@@ -211,7 +219,7 @@ export abstract class LeverageZapV2BaseModule {
             userCollateral: formatNumber(userCollateral, this.market.collateral_token.decimals),
             collateralFromUserBorrowed: formatNumber(BN(0).toString(), this.market.collateral_token.decimals),
             collateralFromMaxDebt: formatNumber(maxLeverageCollateralBN.toString(), this.market.collateral_token.decimals),
-            maxLeverage: maxLeverageCollateralBN.plus(userEffectiveCollateralBN).div(userEffectiveCollateralBN).toString(),
+            maxLeverage: userEffectiveCollateralBN.isZero() ? "1" : maxLeverageCollateralBN.plus(userEffectiveCollateralBN).div(userEffectiveCollateralBN).toString(),
             avgPrice: pAvgBN.toString(),
         };
     }
@@ -231,7 +239,7 @@ export abstract class LeverageZapV2BaseModule {
         this._checkLeverageZap();
         const _userCollateral = parseUnits(userCollateral, this.market.collateral_token.decimals);
 
-        const oraclePriceBand = await this.market.prices.oraclePriceBand();
+        const [oraclePriceBand, _availableForBorrow] = await Promise.all([this.market.prices.oraclePriceBand(), this._getAvailableForBorrow()]);
         const pAvgApproxBN = BN(await this.market.prices.calcTickPrice(oraclePriceBand)); // upper tick of oracle price band
         let pAvgBN: BigNumber | null = null;
         const arrLength = this.market.maxBands - this.market.minBands + 1;
@@ -241,7 +249,7 @@ export abstract class LeverageZapV2BaseModule {
         let maxBorrowableBN: BigNumber[] = new Array(arrLength).fill(BN(0));
         let _maxBorrowable: bigint[] = new Array(arrLength).fill(BigInt(0));
 
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < 5 && _availableForBorrow !== BigInt(0); i++) {
             const pBN = pAvgBN ?? pAvgApproxBN;
             maxBorrowablePrevBN = maxBorrowableBN;
             const _userEffectiveCollateral: bigint = _userCollateral;
@@ -250,7 +258,8 @@ export abstract class LeverageZapV2BaseModule {
                 const j = N - this.market.minBands;
                 calls.push(this._zapMaxBorrowableMulticallCall(_userEffectiveCollateral, _maxLeverageCollateral[j], N, fromBN(pBN)));
             }
-            _maxBorrowable = (await this.llamalend.multicallProvider.all(calls) as bigint[]).map(_applyLeverageDebtCut);
+            _maxBorrowable = (await this.llamalend.multicallProvider.all(calls) as bigint[])
+                .map((debt) => limitDebt(_applyLeverageDebtCut(debt), _availableForBorrow));
             maxBorrowableBN = _maxBorrowable.map((_mb) => toBN(_mb, this.market.borrowed_token.decimals));
 
             const deltaBN = maxBorrowableBN.map((mb, l) => mb.minus(maxBorrowablePrevBN[l]).abs().div(mb));
@@ -292,8 +301,8 @@ export abstract class LeverageZapV2BaseModule {
                 userCollateral: formatNumber(userCollateral, this.market.collateral_token.decimals),
                 collateralFromUserBorrowed: formatNumber(BN(0).toString(), this.market.collateral_token.decimals),
                 collateralFromMaxDebt: formatNumber(maxLeverageCollateralBN[j].toString(), this.market.collateral_token.decimals),
-                maxLeverage: maxLeverageCollateralBN[j].plus(userEffectiveCollateralBN).div(userEffectiveCollateralBN).toString(),
-                avgPrice: (pAvgBN as BigNumber).toString(),
+                maxLeverage: userEffectiveCollateralBN.isZero() ? "1" : maxLeverageCollateralBN[j].plus(userEffectiveCollateralBN).div(userEffectiveCollateralBN).toString(),
+                avgPrice: (pAvgBN ?? pAvgApproxBN).toString(),
             };
         }
 
@@ -613,7 +622,9 @@ export abstract class LeverageZapV2BaseModule {
         if (_stateBorrowed > BigInt(0)) throw Error(`User ${address} is already in liquidation mode`);
         const _userCollateral = parseUnits(userCollateral, this.market.collateral_token.decimals);
         const _borrowedFromStateCollateral = await this._getMaxAdditionalBorrowable(_stateCollateral, BigInt(0), _N, _stateDebt, address);
-        const _userBorrowed = _borrowedFromStateCollateral;
+        const _availableForBorrow = await this._getAvailableForBorrow();
+        const _quoteLimit = _availableForBorrow === undefined ? undefined : _applyLeverageDebtCut(_availableForBorrow);
+        const _userBorrowed = limitDebt(_borrowedFromStateCollateral, _quoteLimit);
         const userBorrowed = formatUnits(_userBorrowed, this.market.borrowed_token.decimals);
 
         const oraclePriceBand = await this.market.prices.oraclePriceBand();
@@ -623,7 +634,7 @@ export abstract class LeverageZapV2BaseModule {
         let _userEffectiveCollateral = BigInt(0);
         let _maxLeverageCollateral = BigInt(0);
 
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < 5 && _quoteLimit !== BigInt(0); i++) {
             maxBorrowablePrevBN = maxBorrowableBN;
             _userEffectiveCollateral = _userCollateral + fromBN(BN(userBorrowed).div(pAvgBN), this.market.collateral_token.decimals);
             let _maxBorrowable = await this._zapMaxBorrowableCall(_userEffectiveCollateral, _maxLeverageCollateral, _N, fromBN(pAvgBN));
@@ -638,18 +649,19 @@ export abstract class LeverageZapV2BaseModule {
 
             // additionalCollateral = (userBorrowed / p) + leverageCollateral
             const { borrowed_token, collateral_token, amm } = this.market.addresses;
-            const quote = await getExpected(borrowed_token, collateral_token, _maxBorrowable + _userBorrowed, amm);
+            const _quoteAmount = limitDebt(_maxBorrowable + _userBorrowed, _quoteLimit);
+            const quote = await getExpected(borrowed_token, collateral_token, _quoteAmount, amm);
             if (quote === null) break;
 
             const _maxAdditionalCollateral = BigInt(quote.outAmount);
-            pAvgBN = maxBorrowableBN.plus(userBorrowed).div(toBN(_maxAdditionalCollateral, this.market.collateral_token.decimals));
+            pAvgBN = toBN(_quoteAmount, this.market.borrowed_token.decimals).div(toBN(_maxAdditionalCollateral, this.market.collateral_token.decimals));
             _maxLeverageCollateral = _maxAdditionalCollateral - fromBN(BN(userBorrowed).div(pAvgBN), this.market.collateral_token.decimals);
         }
 
         if (maxBorrowableBN.eq(0)) _userEffectiveCollateral = BigInt(0);
         const _maxTotalCollateral = _userEffectiveCollateral + _maxLeverageCollateral
         let _maxBorrowable = await this._getMaxAdditionalBorrowable(_stateCollateral, _maxTotalCollateral, _N, _stateDebt, address);
-        _maxBorrowable = _applyLeverageDebtCut(_maxBorrowable);
+        _maxBorrowable = limitDebt(_applyLeverageDebtCut(_maxBorrowable), _quoteLimit);
 
         return {
             maxDebt: formatUnits(_maxBorrowable, this.market.borrowed_token.decimals),
