@@ -12,12 +12,12 @@ import { TGas, TAmount } from "../../../interfaces";
 
 export class LoanV1Module extends LoanBaseModule implements ILoanV1 {
     protected _maxBorrowable = async (collateralAmount: TAmount, range?: number): Promise<bigint> => {
-        const { _collateral: _currentCollateral, _debt: _currentDebt, _N } = await this.market.userPosition.userStateBigInt();
-        const _collateral = _currentCollateral + parseUnits(collateralAmount, this.market.collateral_token.decimals);
-        const N = range ? BigInt(range) : _N;
-
         const contract = this.llamalend.contracts[this.market.addresses.controller].contract;
-        return (await contract.max_borrowable(_collateral, N, _currentDebt, this.llamalend.constantOptions) - _currentDebt);
+        const _collateral = parseUnits(collateralAmount, this.market.collateral_token.decimals);
+        if (range !== undefined) return contract.max_borrowable(_collateral, range, 0, this.llamalend.constantOptions);
+
+        const { _collateral: _currentCollateral, _debt, _N } = await this.market.userPosition.userStateBigInt();
+        return (await contract.max_borrowable(_currentCollateral + _collateral, _N, _debt, this.llamalend.constantOptions)) - _debt;
     }
 
     protected _getMaxBorrowableCall(_collateral: bigint, N: number): any {
