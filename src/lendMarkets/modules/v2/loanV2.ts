@@ -96,7 +96,9 @@ export class LoanV2Module extends LoanBaseModule implements ILoanV2 {
     protected _maxBorrowable = async (collateralAmount: TAmount, range?: number): Promise<bigint> => {
         const contract = this.llamalend.contracts[this.market.addresses.controller].contract;
         const collateral = parseUnits(collateralAmount, this.market.collateral_token.decimals)
-        const address = _getAddress.call(this.llamalend, '');
+        const address = range === undefined
+            ? _getAddress.call(this.llamalend, '') // when borrowing more, address is required
+            : this.llamalend.signerAddress || this.llamalend.constants.ZERO_ADDRESS;
         const N = BigInt(range || 0);
 
         return contract.max_borrowable(collateral, N, address, this.llamalend.constantOptions);
@@ -120,7 +122,7 @@ export class LoanV2Module extends LoanBaseModule implements ILoanV2 {
     }
 
     protected _getMaxBorrowableCall(_collateral: bigint, N: number): any {
-        const address = _getAddress.call(this.llamalend, '');
+        const address = this.llamalend.signerAddress || this.llamalend.constants.ZERO_ADDRESS;
         return this.llamalend.contracts[this.market.addresses.controller].multicallContract.max_borrowable(_collateral, N, address);
     }
 
