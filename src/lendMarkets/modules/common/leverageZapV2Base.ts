@@ -190,7 +190,7 @@ export abstract class LeverageZapV2BaseModule {
         for (let i = 0; i < 5 && _availableForBorrow !== BigInt(0); i++) {
             maxBorrowablePrevBN = maxBorrowableBN;
             let _maxBorrowable = await this._zapMaxBorrowableCall(_userCollateral, _maxLeverageCollateral, range, fromBN(pAvgBN));
-            _maxBorrowable = limitDebt(_applyLeverageDebtCut(_maxBorrowable), _availableForBorrow);
+            _maxBorrowable = _applyLeverageDebtCut(limitDebt(_maxBorrowable, _availableForBorrow));
             if (_maxBorrowable === BigInt(0)) break;
             maxBorrowableBN = toBN(_maxBorrowable, this.market.borrowed_token.decimals);
 
@@ -259,7 +259,7 @@ export abstract class LeverageZapV2BaseModule {
                 calls.push(this._zapMaxBorrowableMulticallCall(_userEffectiveCollateral, _maxLeverageCollateral[j], N, fromBN(pBN)));
             }
             _maxBorrowable = (await this.llamalend.multicallProvider.all(calls) as bigint[])
-                .map((debt) => limitDebt(_applyLeverageDebtCut(debt), _availableForBorrow));
+                .map((debt) => _applyLeverageDebtCut(limitDebt(debt, _availableForBorrow)));
             maxBorrowableBN = _maxBorrowable.map((_mb) => toBN(_mb, this.market.borrowed_token.decimals));
 
             const deltaBN = maxBorrowableBN.map((mb, l) => mb.minus(maxBorrowablePrevBN[l]).abs().div(mb));
