@@ -1,6 +1,6 @@
 import memoize from "memoizee";
-import type { TAmount, TGas, IDict, IQuote, ILeverageMetrics, GetExpectedFn } from "../../../interfaces";
-import type { LendMarketTemplate } from "../../LendMarketTemplate";
+import type { TAmount, TGas, IDict, IQuote, ILeverageMetrics, GetExpectedFn } from "../../../interfaces.js";
+import type { LendMarketTemplate } from "../../LendMarketTemplate.js";
 import {
     _getAddress,
     parseUnits,
@@ -14,8 +14,8 @@ import {
     formatNumber,
     _applyLeverageDebtCut,
     _maxEquityLeverageBN,
-} from "../../../utils";
-import {Llamalend} from "../../../llamalend";
+} from "../../../utils.js";
+import {Llamalend} from "../../../llamalend.js";
 import BigNumber from "bignumber.js";
 
 const limitDebt = (debt: bigint, limit: bigint | undefined) =>

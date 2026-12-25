@@ -1,14 +1,14 @@
 import memoize from "memoizee";
-import {IDict} from "../../../interfaces";
-import type { LendMarketTemplate } from "../../LendMarketTemplate";
+import {IDict} from "../../../interfaces.js";
+import type { LendMarketTemplate } from "../../LendMarketTemplate.js";
 import {
     BN,
     formatUnits,
     _getAddress, toBN,
-} from "../../../utils";
-import {Llamalend} from "../../../llamalend";
-import {_getUserCollateral, _getUserCollateralForce} from "../../../external-api";
-import {IUserPosition} from "../../interfaces/common";
+} from "../../../utils.js";
+import {Llamalend} from "../../../llamalend.js";
+import {_getUserCollateral, _getUserCollateralForce} from "../../../external-api.js";
+import {IUserPosition} from "../../interfaces/common/index.js";
 
 export class UserPositionModule implements IUserPosition {
     private market: LendMarketTemplate;

@@ -1,5 +1,5 @@
 import { LeverageV1BaseModule } from "./leverageV1Base.js";
-import type { TAmount, TGas } from "../../../interfaces";
+import type { TAmount, TGas } from "../../../interfaces.js";
 import {
     _getAddress,
     smartNumber,
@@ -9,7 +9,7 @@ import {
     hasAllowance,
     ensureAllowance,
     ensureAllowanceEstimateGas,
-} from "../../../utils";
+} from "../../../utils.js";
 
 export class LeverageV1TransientZapModule extends LeverageV1BaseModule {
     protected override _getLeverageZapAddress(): string {

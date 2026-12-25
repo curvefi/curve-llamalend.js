@@ -1,3 +1,3 @@
-export * from './statsV2';
-export * from './loanV2';
-export * from './leverageV2';
+export * from './statsV2.js';
+export * from './loanV2.js';
+export * from './leverageV2.js';

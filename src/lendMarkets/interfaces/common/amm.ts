@@ -1,4 +1,4 @@
-import {TAmount} from "../../../interfaces";
+import {TAmount} from "../../../interfaces.js";
 
 export interface IAmm {
     maxSwappable: (i: number, j: number) => Promise<string>;

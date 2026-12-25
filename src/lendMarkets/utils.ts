@@ -1,5 +1,5 @@
-import { BN, toBN } from "../utils";
-import { ILendMarketFromPricesAPI, INetworkName, IMarketData, IMarketDataAPI } from "../interfaces";
+import { BN, toBN } from "../utils.js";
+import { ILendMarketFromPricesAPI, INetworkName, IMarketData, IMarketDataAPI } from "../interfaces.js";
 
 export type RatesResult = {
     borrowApr: string;

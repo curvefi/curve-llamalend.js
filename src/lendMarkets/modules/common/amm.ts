@@ -1,14 +1,14 @@
-import type { LendMarketTemplate } from "../../LendMarketTemplate";
+import type { LendMarketTemplate } from "../../LendMarketTemplate.js";
 import {
     _cutZeros, _mulBy1_3,
     BN, DIGas, ensureAllowance, ensureAllowanceEstimateGas,
     formatUnits, fromBN,
     hasAllowance, MAX_ALLOWANCE, parseUnits, smartNumber, toBN,
-} from "../../../utils";
-import {Llamalend} from "../../../llamalend";
+} from "../../../utils.js";
+import {Llamalend} from "../../../llamalend.js";
 import BigNumber from "bignumber.js";
-import {TGas} from "../../../interfaces";
-import {IAmm} from "../../interfaces/common";
+import {TGas} from "../../../interfaces.js";
+import {IAmm} from "../../interfaces/common/index.js";
 
 
 export class AmmModule implements IAmm {
