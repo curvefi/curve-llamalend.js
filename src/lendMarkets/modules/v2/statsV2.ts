@@ -30,13 +30,18 @@ export class StatsV2Module extends StatsBaseModule {
         const vaultContract = this.llamalend.contracts[this.market.addresses.vault].multicallContract;
         const controllerContract = this.llamalend.contracts[this.market.addresses.controller].multicallContract;
 
+        const totalAssetsKey = cacheKey(this.market.addresses.vault, 'totalAssets', this.market.addresses.controller);
+        const capKey = cacheKey(this.market.addresses.controller, 'borrow_cap');
+        const availableKey = cacheKey(this.market.addresses.controller, 'available_balance');
+        const totalDebtKey = cacheKey(this.market.addresses.controller, 'total_debt');
+        const adminFeesKey = cacheKey(this.market.addresses.controller, 'admin_fees');
         let _cap: bigint, _available: bigint, _totalAssets: bigint, _totalDebt: bigint, _adminFees: bigint;
-        if(isGetter) {
-            _totalAssets = cacheStats.get(cacheKey(this.market.addresses.vault, 'totalAssets', this.market.addresses.controller));
-            _cap = cacheStats.get(cacheKey(this.market.addresses.controller, 'borrow_cap'));
-            _available = cacheStats.get(cacheKey(this.market.addresses.controller, 'available_balance'));
-            _totalDebt = cacheStats.get(cacheKey(this.market.addresses.controller, 'total_debt'));
-            _adminFees = cacheStats.get(cacheKey(this.market.addresses.controller, 'admin_fees'));
+        if(isGetter && cacheStats.hasAll([totalAssetsKey, capKey, availableKey, totalDebtKey, adminFeesKey])) {
+            _totalAssets = cacheStats.get(totalAssetsKey);
+            _cap = cacheStats.get(capKey);
+            _available = cacheStats.get(availableKey);
+            _totalDebt = cacheStats.get(totalDebtKey);
+            _adminFees = cacheStats.get(adminFeesKey);
         } else {
             [_totalAssets, _available, _cap, _totalDebt, _adminFees] = await this.llamalend.multicallProvider.all([
                 vaultContract.totalAssets(this.market.addresses.controller),
@@ -46,11 +51,13 @@ export class StatsV2Module extends StatsBaseModule {
                 controllerContract.admin_fees(),
             ]);
 
-            cacheStats.set(cacheKey(this.market.addresses.vault, 'totalAssets', this.market.addresses.controller), _totalAssets);
-            cacheStats.set(cacheKey(this.market.addresses.controller, 'borrow_cap'), _cap);
-            cacheStats.set(cacheKey(this.market.addresses.controller, 'available_balance'), _available);
-            cacheStats.set(cacheKey(this.market.addresses.controller, 'total_debt'), _totalDebt);
-            cacheStats.set(cacheKey(this.market.addresses.controller, 'admin_fees'), _adminFees);
+            if(!isGetter) {
+                cacheStats.set(totalAssetsKey, _totalAssets);
+                cacheStats.set(capKey, _cap);
+                cacheStats.set(availableKey, _available);
+                cacheStats.set(totalDebtKey, _totalDebt);
+                cacheStats.set(adminFeesKey, _adminFees);
+            }
         }
 
         const totalAssets = this.llamalend.formatUnits(_totalAssets, this.market.borrowed_token.decimals);
