@@ -1,6 +1,6 @@
 import memoize from "memoizee";
-import {IPartialFrac, TAmount, TGas} from "../../../interfaces";
-import type {LendMarketTemplate} from "../../LendMarketTemplate";
+import {IPartialFrac, TAmount, TGas} from "../../../interfaces.js";
+import type {LendMarketTemplate} from "../../LendMarketTemplate.js";
 import {
     _getAddress,
     _mulBy1_3,
@@ -16,10 +16,10 @@ import {
     MAX_ACTIVE_BAND,
     parseUnits,
     smartNumber,
-} from "../../../utils";
-import {Llamalend} from "../../../llamalend";
+} from "../../../utils.js";
+import {Llamalend} from "../../../llamalend.js";
 import BigNumber from "bignumber.js";
-import {_getUserCollateral} from "../../../external-api";
+import {_getUserCollateral} from "../../../external-api.js";
 
 export abstract class LoanBaseModule {
     protected market: LendMarketTemplate;

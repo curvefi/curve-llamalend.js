@@ -1,6 +1,6 @@
 import memoize from "memoizee";
-import type { TAmount, TGas, IReward } from "../../../interfaces";
-import type { LendMarketTemplate } from "../../LendMarketTemplate";
+import type { TAmount, TGas, IReward } from "../../../interfaces.js";
+import type { LendMarketTemplate } from "../../LendMarketTemplate.js";
 import {
     _getAddress,
     parseUnits,
@@ -15,13 +15,13 @@ import {
     _getUsdRate,
     _ensureAllowance,
     DIGas,
-} from "../../../utils";
-import {Llamalend} from "../../../llamalend";
+} from "../../../utils.js";
+import {Llamalend} from "../../../llamalend.js";
 import BigNumber from "bignumber.js";
-import { _getMarketsData } from "../../../external-api";
-import { _isGaugeKilled, _isGaugeRegistered } from "./gaugeStatus";
+import { _getMarketsData } from "../../../external-api.js";
+import { _isGaugeKilled, _isGaugeRegistered } from "./gaugeStatus.js";
 import ERC20Abi from '../../../constants/abis/ERC20.json' with {type: 'json'};
-import {WEEK} from "../../../constants/utils";
+import {WEEK} from "../../../constants/utils.js";
 
 export class VaultModule {
     private market: LendMarketTemplate;

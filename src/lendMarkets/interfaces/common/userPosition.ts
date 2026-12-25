@@ -1,4 +1,4 @@
-import {IDict} from "../../../interfaces";
+import {IDict} from "../../../interfaces.js";
 
 export interface IUserPosition {
     userLoanExists: (address?: string) => Promise<boolean>,

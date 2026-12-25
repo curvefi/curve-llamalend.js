@@ -1,4 +1,4 @@
-import {TAmount, TGas, IDict} from "../../../interfaces";
+import {TAmount, TGas, IDict} from "../../../interfaces.js";
 
 export interface ILeverageV1 {
     hasLeverage: () => boolean;

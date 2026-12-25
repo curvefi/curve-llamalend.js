@@ -1,13 +1,13 @@
 import memoize from "memoizee";
-import type { LendMarketTemplate } from "../../LendMarketTemplate";
+import type { LendMarketTemplate } from "../../LendMarketTemplate.js";
 import {
     BN,
     formatUnits,
     _cutZeros,
-} from "../../../utils";
-import {Llamalend} from "../../../llamalend";
+} from "../../../utils.js";
+import {Llamalend} from "../../../llamalend.js";
 import BigNumber from "bignumber.js";
-import {IPrices} from "../../interfaces/common";
+import {IPrices} from "../../interfaces/common/index.js";
 
 
 export class PricesModule implements IPrices {

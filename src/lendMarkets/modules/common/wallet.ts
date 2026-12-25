@@ -1,9 +1,9 @@
-import type { LendMarketTemplate } from "../../LendMarketTemplate";
+import type { LendMarketTemplate } from "../../LendMarketTemplate.js";
 import {
     getBalances,
-} from "../../../utils";
-import {Llamalend} from "../../../llamalend";
-import {IWallet} from "../../interfaces/common";
+} from "../../../utils.js";
+import {Llamalend} from "../../../llamalend.js";
+import {IWallet} from "../../interfaces/common/index.js";
 
 export class WalletModule implements IWallet {
     private market: LendMarketTemplate;

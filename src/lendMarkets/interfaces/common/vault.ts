@@ -1,4 +1,4 @@
-import {IReward, TAmount, TGas} from "../../../interfaces";
+import {IReward, TAmount, TGas} from "../../../interfaces.js";
 
 export interface IVault {
     maxDeposit: (address?: string) => Promise<string>,

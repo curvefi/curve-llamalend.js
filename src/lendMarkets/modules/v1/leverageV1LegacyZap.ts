@@ -1,12 +1,12 @@
 import { LeverageV1BaseModule } from "./leverageV1Base.js";
-import type { TGas } from "../../../interfaces";
+import type { TGas } from "../../../interfaces.js";
 import {
     parseUnits,
     smartNumber,
     _mulBy1_3,
     DIGas,
     buildCalldataForLeverageZapV2,
-} from "../../../utils";
+} from "../../../utils.js";
 
 export class LeverageV1LegacyZapModule extends LeverageV1BaseModule {
     protected override _getLeverageZapAddress(): string {

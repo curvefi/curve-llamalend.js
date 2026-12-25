@@ -54,8 +54,8 @@ import {resolveMonetaryPolicyAbi} from "./mintMarkets/monetaryPolicyAbi.js";
 import {L2Networks} from "./constants/L2Networks.js";
 import {createCall, handleMultiCallResponse} from "./utils.js";
 import {_getMarketsData, _getCrvUsdMarketsData} from "./external-api.js";
-import {MintMarketTemplate} from "./mintMarkets";
-import {LendMarketTemplate} from "./lendMarkets";
+import {MintMarketTemplate} from "./mintMarkets/index.js";
+import {LendMarketTemplate} from "./lendMarkets/index.js";
 import {fetchOneWayMarketsByBlockchain, fetchOneWayMarketsByAPI} from "./lendMarkets/fetch/fetchLendMarkets.js";
 import {fetchMintMarketsByBlockchain, fetchMintMarketsByAPI} from "./mintMarkets/fetch/fetchMintMarkets.js";
 

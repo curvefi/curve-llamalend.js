@@ -1,4 +1,4 @@
-import {TAmount, TGas, IPartialFrac} from "../../../interfaces";
+import {TAmount, TGas, IPartialFrac} from "../../../interfaces.js";
 
 export interface ILoanV2 {
     createLoanMaxRecv: (collateral: TAmount, range: number) => Promise<string>;

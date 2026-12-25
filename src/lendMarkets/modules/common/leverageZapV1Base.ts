@@ -1,6 +1,6 @@
 import memoize from "memoizee";
-import {TAmount, TGas, IDict, IQuoteOdos} from "../../../interfaces";
-import type { LendMarketTemplate } from "../../LendMarketTemplate";
+import {TAmount, TGas, IDict, IQuoteOdos} from "../../../interfaces.js";
+import type { LendMarketTemplate } from "../../LendMarketTemplate.js";
 import {
     _getAddress,
     parseUnits,
@@ -15,10 +15,10 @@ import {
     formatNumber,
     _mulBy1_3,
     DIGas,
-} from "../../../utils";
-import {Llamalend} from "../../../llamalend";
+} from "../../../utils.js";
+import {Llamalend} from "../../../llamalend.js";
 import BigNumber from "bignumber.js";
-import {_assembleTxOdos, _getExpectedOdos, _getQuoteOdos} from "../../../external-api";
+import {_assembleTxOdos, _getExpectedOdos, _getQuoteOdos} from "../../../external-api.js";
 
 /**
  * LeverageZapV2 module for LendMarketTemplate
