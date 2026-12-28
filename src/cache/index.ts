@@ -26,6 +26,10 @@ class Cache {
         return this.cache.has(key);
     }
 
+    public hasAll(keys: string[]): boolean {
+        return keys.every((key) => this.cache.has(key));
+    }
+
     public printCache(): void {
         console.log(this.cache)
     }

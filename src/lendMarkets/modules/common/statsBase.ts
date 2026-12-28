@@ -37,29 +37,31 @@ export class StatsBaseModule {
         return this.llamalend.contracts[this.market.addresses.amm].contract.admin_fee(this.llamalend.constantOptions);
     }
 
-    protected async _getAdminFeesXY(isGetter: boolean): Promise<[bigint, bigint]> {
-        if(isGetter) {
-            return [
-                cacheStats.get(cacheKey(this.market.addresses.amm, 'admin_fees_x')),
-                cacheStats.get(cacheKey(this.market.addresses.amm, 'admin_fees_y')),
-            ];
+    protected async _getAdminFeesXY(isGetter: boolean, updateCache = !isGetter): Promise<[bigint, bigint]> {
+        const feeXKey = cacheKey(this.market.addresses.amm, 'admin_fees_x');
+        const feeYKey = cacheKey(this.market.addresses.amm, 'admin_fees_y');
+        if(isGetter && cacheStats.hasAll([feeXKey, feeYKey])) {
+            return [cacheStats.get(feeXKey), cacheStats.get(feeYKey)];
         }
         const ammContract = this.llamalend.contracts[this.market.addresses.amm].multicallContract;
         const [_fee_x, _fee_y] = await this.llamalend.multicallProvider.all([
             ammContract.admin_fees_x(),
             ammContract.admin_fees_y(),
         ]) as [bigint, bigint];
-        cacheStats.set(cacheKey(this.market.addresses.amm, 'admin_fees_x'), _fee_x);
-        cacheStats.set(cacheKey(this.market.addresses.amm, 'admin_fees_y'), _fee_y);
+        if(updateCache) {
+            cacheStats.set(feeXKey, _fee_x);
+            cacheStats.set(feeYKey, _fee_y);
+        }
         return [_fee_x, _fee_y];
     }
 
     private _getRate = async (isGetter = true): Promise<bigint> => {
-        if (isGetter) {
-            return  cacheStats.get(cacheKey(this.market.addresses.amm, 'rate'));
+        const rateKey = cacheKey(this.market.addresses.amm, 'rate');
+        if (isGetter && cacheStats.has(rateKey)) {
+            return cacheStats.get(rateKey);
         } else {
             const _rate = await this.llamalend.contracts[this.market.addresses.amm].contract.rate(this.llamalend.constantOptions);
-            cacheStats.set(cacheKey(this.market.addresses.amm, 'rate'), _rate);
+            if(!isGetter) cacheStats.set(rateKey, _rate);
             return _rate
         }
     }
@@ -218,12 +220,13 @@ export class StatsBaseModule {
             const market = await this._fetchMarketDataFromAPI();
             return market.borrowed.total.toString();
         } else {
+            const debtKey = cacheKey(this.market.addresses.controller, 'total_debt');
             let _debt;
-            if(isGetter) {
-                _debt = cacheStats.get(cacheKey(this.market.addresses.controller, 'total_debt'));
+            if(isGetter && cacheStats.has(debtKey)) {
+                _debt = cacheStats.get(debtKey);
             } else {
                 _debt = await this.llamalend.contracts[this.market.addresses.controller].contract.total_debt(this.llamalend.constantOptions);
-                cacheStats.set(cacheKey(this.market.addresses.controller, 'total_debt'), _debt);
+                if(!isGetter) cacheStats.set(debtKey, _debt);
             }
 
             return formatUnits(_debt, this.market.borrowed_token.decimals);
@@ -241,12 +244,14 @@ export class StatsBaseModule {
             const borrowedContract = this.llamalend.contracts[this.market.addresses.borrowed_token].multicallContract;
             const collateralContract = this.llamalend.contracts[this.market.addresses.collateral_token].multicallContract;
 
+            const balanceXKey = cacheKey(this.market.addresses.borrowed_token, 'balanceOf', this.market.addresses.amm);
+            const balanceYKey = cacheKey(this.market.addresses.collateral_token, 'balanceOf', this.market.addresses.amm);
             let _balance_x: bigint, _balance_y: bigint;
             let _fee_x: bigint, _fee_y: bigint;
 
-            if(isGetter) {
-                _balance_x = cacheStats.get(cacheKey(this.market.addresses.borrowed_token, 'balanceOf', this.market.addresses.amm));
-                _balance_y = cacheStats.get(cacheKey(this.market.addresses.collateral_token, 'balanceOf', this.market.addresses.amm));
+            if(isGetter && cacheStats.hasAll([balanceXKey, balanceYKey])) {
+                _balance_x = cacheStats.get(balanceXKey);
+                _balance_y = cacheStats.get(balanceYKey);
                 [_fee_x, _fee_y] = await this._getAdminFeesXY(true);
             } else {
                 [[_balance_x, _balance_y], [_fee_x, _fee_y]] = await Promise.all([
@@ -254,10 +259,12 @@ export class StatsBaseModule {
                         borrowedContract.balanceOf(this.market.addresses.amm),
                         collateralContract.balanceOf(this.market.addresses.amm),
                     ]),
-                    this._getAdminFeesXY(false),
+                    this._getAdminFeesXY(false, !isGetter),
                 ]) as [[bigint, bigint], [bigint, bigint]];
-                cacheStats.set(cacheKey(this.market.addresses.borrowed_token, 'balanceOf', this.market.addresses.amm), _balance_x);
-                cacheStats.set(cacheKey(this.market.addresses.collateral_token, 'balanceOf', this.market.addresses.amm), _balance_y);
+                if(!isGetter) {
+                    cacheStats.set(balanceXKey, _balance_x);
+                    cacheStats.set(balanceYKey, _balance_y);
+                }
             }
 
             return {
@@ -281,17 +288,21 @@ export class StatsBaseModule {
         const vaultContract = this.llamalend.contracts[this.market.addresses.vault].multicallContract;
         const borrowedContract = this.llamalend.contracts[this.market.addresses.borrowed_token].multicallContract;
 
+        const capKey = cacheKey(this.market.addresses.vault, 'totalAssets', this.market.addresses.controller);
+        const availableKey = cacheKey(this.market.addresses.borrowed_token, 'balanceOf', this.market.addresses.controller);
         let _cap, _available;
-        if(isGetter) {
-            _cap = cacheStats.get(cacheKey(this.market.addresses.vault, 'totalAssets', this.market.addresses.controller));
-            _available = cacheStats.get(cacheKey(this.market.addresses.borrowed_token, 'balanceOf', this.market.addresses.controller));
+        if(isGetter && cacheStats.hasAll([capKey, availableKey])) {
+            _cap = cacheStats.get(capKey);
+            _available = cacheStats.get(availableKey);
         } else {
             [_cap, _available] = await this.llamalend.multicallProvider.all([
                 vaultContract.totalAssets(this.market.addresses.controller),
                 borrowedContract.balanceOf(this.market.addresses.controller),
             ]);
-            cacheStats.set(cacheKey(this.market.addresses.vault, 'totalAssets', this.market.addresses.controller), _cap);
-            cacheStats.set(cacheKey(this.market.addresses.borrowed_token, 'balanceOf', this.market.addresses.controller), _available);
+            if(!isGetter) {
+                cacheStats.set(capKey, _cap);
+                cacheStats.set(availableKey, _available);
+            }
         }
 
         const available = this.llamalend.formatUnits(_available, this.market.borrowed_token.decimals);
