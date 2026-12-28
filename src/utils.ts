@@ -299,9 +299,9 @@ const _approveRequiresReset = async function (
     }
 }
 
-export const _ensureAllowance = async function (this: Llamalend, coins: string[], _amounts: bigint[], spender: string, isMax = false): Promise<string[]> {
+export const _ensureAllowance = async function (this: Llamalend, coins: string[], _amounts: bigint[], spender: string, isMax = false, _currentAllowance?: bigint[]): Promise<string[]> {
     const address = this.signerAddress;
-    const _allowance: bigint[] = await _getAllowance.call(this, coins, address, spender);
+    const _allowance: bigint[] = _currentAllowance ?? await _getAllowance.call(this, coins, address, spender);
     const resettable = await _getResettableApprovalTokens(this.constants.NETWORK_NAME).catch(console.warn);
 
     const txHashes: string[] = []
@@ -358,6 +358,19 @@ export const ensureAllowance = async function (this: Llamalend, coins: string[],
     const _amounts = amounts.map((a, i) => parseUnits(a, decimals[i]));
 
     return await _ensureAllowance.call(this, coinAddresses, _amounts, spender, isMax)
+}
+
+export const ensureBufferedAllowance = async function (this: Llamalend, coin: string, amount: TAmount, spender: string, isMax = false): Promise<string[]> {
+    const [coinAddress] = _getCoinAddresses.call(this, [coin]);
+    if (isEth(coinAddress)) return [];
+
+    const [decimals] = _getCoinDecimals.call(this, [coinAddress]);
+    
+    const _allowance = await this.contracts[coinAddress].contract.allowance(this.signerAddress, spender, this.constantOptions) as bigint;
+    if (_allowance >= parseUnits(amount, decimals)) return [];
+
+    const _approveAmount = parseUnits(calculateApprovalAmount(amount), decimals);
+    return await _ensureAllowance.call(this, [coinAddress], [_approveAmount], spender, isMax, [_allowance]);
 }
 
 const _usdRatesCache: IDict<{ rate: number, time: number }> = {}
