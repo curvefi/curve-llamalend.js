@@ -1,5 +1,5 @@
 import { LoanBaseModule } from "../common/loanBase.js";
-import { ILoanV1 } from "../../interfaces/v1/loanV1";
+import { ILoanV1 } from "../../interfaces/v1/loanV1.js";
 import {
     _getAddress,
     formatUnits,
@@ -7,8 +7,8 @@ import {
     smartNumber,
     _mulBy1_3,
     DIGas,
-} from "../../../utils";
-import { TGas, TAmount } from "../../../interfaces";
+} from "../../../utils.js";
+import { TGas, TAmount } from "../../../interfaces.js";
 
 export class LoanV1Module extends LoanBaseModule implements ILoanV1 {
     protected _maxBorrowable = async (collateralAmount: TAmount, range?: number): Promise<bigint> => {

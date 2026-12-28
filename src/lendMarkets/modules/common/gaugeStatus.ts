@@ -1,6 +1,6 @@
 import { isError } from "ethers";
-import type { Llamalend } from "../../../llamalend";
-import { getGaugesOverview } from "../../../external-api";
+import type { Llamalend } from "../../../llamalend.js";
+import { getGaugesOverview } from "../../../external-api.js";
 
 export async function _isGaugeKilled(llamalend: Llamalend, gaugeAddress: string): Promise<boolean | null> {
     if (!gaugeAddress || gaugeAddress === llamalend.constants.ZERO_ADDRESS) return null;

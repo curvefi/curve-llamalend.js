@@ -1,16 +1,16 @@
 import memoize from "memoizee";
-import {TAmount, IMarketDataAPI} from "../../../interfaces";
-import type { LendMarketTemplate } from "../../LendMarketTemplate";
+import {TAmount, IMarketDataAPI} from "../../../interfaces.js";
+import type { LendMarketTemplate } from "../../LendMarketTemplate.js";
 import {
     parseUnits,
     toBN,
     formatUnits,
     formatNumber,
-} from "../../../utils";
-import {Llamalend} from "../../../llamalend";
-import {_getMarketsData} from "../../../external-api";
-import {cacheKey, cacheStats} from "../../../cache";
-import { computeRatesFromRate, fetchMarketDataByVault } from "../../utils";
+} from "../../../utils.js";
+import {Llamalend} from "../../../llamalend.js";
+import {_getMarketsData} from "../../../external-api.js";
+import {cacheKey, cacheStats} from "../../../cache/index.js";
+import { computeRatesFromRate, fetchMarketDataByVault } from "../../utils.js";
 
 export class StatsBaseModule {
     protected market: LendMarketTemplate;

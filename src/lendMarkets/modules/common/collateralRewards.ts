@@ -1,9 +1,9 @@
 import memoize from "memoizee";
-import type { TGas } from "../../../interfaces";
-import type { LendMarketTemplate } from "../../LendMarketTemplate";
-import { smartNumber, _mulBy1_3, DIGas, _getUsdRate, toBN } from "../../../utils";
-import { Llamalend } from "../../../llamalend";
-import { _isGaugeKilled, _isGaugeRegistered } from "./gaugeStatus";
+import type { TGas } from "../../../interfaces.js";
+import type { LendMarketTemplate } from "../../LendMarketTemplate.js";
+import { smartNumber, _mulBy1_3, DIGas, _getUsdRate, toBN } from "../../../utils.js";
+import { Llamalend } from "../../../llamalend.js";
+import { _isGaugeKilled, _isGaugeRegistered } from "./gaugeStatus.js";
 import LMCallbackABI from '../../../constants/abis/LlamaLendV2LMCallback.json' with {type: 'json'};
 
 export class CollateralRewardsModule {

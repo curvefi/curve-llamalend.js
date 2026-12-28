@@ -1,22 +1,22 @@
 import type { Llamalend } from "../llamalend.js";
 import {IDict, IQuoteOdos, IOneWayMarket} from "../interfaces.js";
 import {ILeverageZapV2} from "./interfaces/leverageZapV2.js";
-import {IUserPosition, IWallet, IPrices, IAmm, IVault, ICollateralRewards} from "./interfaces/common";
-import {IStatsV1, ILoanV1, ILeverageV1} from "./interfaces/v1";
-import {IStatsV2, ILoanV2, ILeverageV2} from "./interfaces/v2";
+import {IUserPosition, IWallet, IPrices, IAmm, IVault, ICollateralRewards} from "./interfaces/common/index.js";
+import {IStatsV1, ILoanV1, ILeverageV1} from "./interfaces/v1/index.js";
+import {IStatsV2, ILoanV2, ILeverageV2} from "./interfaces/v2/index.js";
 import {
     LeverageV1ZapV1Module,
     LeverageV1LegacyZapModule,
     LeverageV1TransientZapModule,
     StatsV1Module,
     LoanV1Module,
-} from "./modules/v1";
+} from "./modules/v1/index.js";
 import {
     LeverageV2ZapV1Module,
     LeverageV2ZapV2Module,
     StatsV2Module,
     LoanV2Module,
-} from "./modules/v2";
+} from "./modules/v2/index.js";
 import {
     UserPositionModule,
     WalletModule,
@@ -24,7 +24,7 @@ import {
     AmmModule,
     VaultModule,
     CollateralRewardsModule,
-} from "./modules/common";
+} from "./modules/common/index.js";
 
 type LoanForVersion<V extends 'v1' | 'v2'> = V extends 'v1' ? ILoanV1 : ILoanV2;
 type StatsForVersion<V extends 'v1' | 'v2'> = V extends 'v1' ? IStatsV1 : IStatsV2;

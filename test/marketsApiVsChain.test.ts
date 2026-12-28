@@ -1,4 +1,6 @@
 import { appendFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import * as path from "node:path";
 import { assert } from "chai";
 import { ethers } from "ethers";
 import { LLAMMAS } from "../src/constants/llammas.js";
@@ -493,4 +495,17 @@ describe("Markets: API vs Blockchain", function () {
 
     checkLendMarkets("optimism", OP_RPC_URL, "v1");
     checkLendMarkets("optimism", OP_RPC_URL, "v2");
+});
+
+describe("Built package entry", function () {
+    it("loads lib/index.js in a plain Node ESM process", function () {
+        // Run without tsx on purpose: tsx resolves directory imports, plain Node does not.
+        const out = execFileSync(process.execPath, [
+            "--input-type=module",
+            "-e",
+            "const m = await import('./lib/index.js'); console.log(typeof m.createLlamalend);",
+        ], { cwd: path.resolve(__dirname, ".."), encoding: "utf-8" }).trim();
+
+        assert.equal(out, "function");
+    });
 });

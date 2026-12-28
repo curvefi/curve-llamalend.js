@@ -1,6 +1,6 @@
 import { LoanBaseModule } from "../common/loanBase.js";
-import { ILoanV2 } from "../../interfaces/v2";
-import { TGas, TAmount } from "../../../interfaces";
+import { ILoanV2 } from "../../interfaces/v2/index.js";
+import { TGas, TAmount } from "../../../interfaces.js";
 import {
     _getAddress,
     formatUnits,
@@ -8,7 +8,7 @@ import {
     smartNumber,
     _mulBy1_3,
     DIGas,
-} from "../../../utils";
+} from "../../../utils.js";
 
 export class LoanV2Module extends LoanBaseModule implements ILoanV2 {
     public async createLoanHealth(collateral: number | string, debt: number | string, range: number, full = true): Promise<string> {

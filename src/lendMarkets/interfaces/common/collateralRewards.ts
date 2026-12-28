@@ -1,4 +1,4 @@
-import { TGas } from "../../../interfaces";
+import { TGas } from "../../../interfaces.js";
 
 export interface ICollateralRewards {
     callbackAddress: () => Promise<string>,

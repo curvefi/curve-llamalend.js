@@ -1,8 +1,8 @@
 import memoize from "memoizee";
 import { StatsBaseModule } from "../common/statsBase.js";
-import {cacheKey, cacheStats} from "../../../cache";
+import {cacheKey, cacheStats} from "../../../cache/index.js";
 import BigNumber from "bignumber.js";
-import {BN} from "../../../utils";
+import {BN} from "../../../utils.js";
 
 export class StatsV2Module extends StatsBaseModule {
     protected _fetchAdminPercentage = memoize(async (): Promise<bigint> => {

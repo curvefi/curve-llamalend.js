@@ -1,4 +1,4 @@
-import {TAmount} from "../../../interfaces";
+import {TAmount} from "../../../interfaces.js";
 
 export interface IStatsV2 {
     parameters: () => Promise<{
