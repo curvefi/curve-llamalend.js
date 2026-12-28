@@ -9,6 +9,7 @@ import {
     fromBN,
     getBalances,
     ensureAllowance,
+    ensureBufferedAllowance,
     hasAllowance,
     ensureAllowanceEstimateGas,
     isEth,
@@ -1337,7 +1338,7 @@ export class MintMarketTemplate {
     public async fullRepay(address = "", isMax = false): Promise<string> {
         address = _getAddress.call(this.llamalend, address);
         const fullRepayAmount = await this._fullRepayAmount(address);
-        await this.repayApprove(calculateApprovalAmount(fullRepayAmount), isMax);
+        await ensureBufferedAllowance.call(this.llamalend, this.llamalend.crvUsdAddress, fullRepayAmount, this.controller, isMax);
         return await this._repay(fullRepayAmount, address, false) as string;
     }
 
@@ -1525,7 +1526,8 @@ export class MintMarketTemplate {
     }
 
     public async selfLiquidate(slippage = 0.1, isMax = false): Promise<string> {
-        await this.selfLiquidateApprove(this.llamalend.signerAddress, isMax);
+        const amount = await this.tokensToLiquidate();
+        await ensureBufferedAllowance.call(this.llamalend, this.llamalend.crvUsdAddress, amount, this.controller, isMax);
         return await this._liquidate(this.llamalend.signerAddress, slippage, false) as string;
     }
 
