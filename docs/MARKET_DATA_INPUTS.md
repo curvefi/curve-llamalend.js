@@ -13,6 +13,7 @@ Data shapes required by the "by-data" constructors:
 
 ```ts
 interface ILlamma {
+    version:                  "v1" | "v2"; // Selects controller ABI & module set
     amm_address:              string;   // LLAMMA AMM address
     controller_address:       string;   // Controller address
     monetary_policy_address:  string;   // Monetary policy address

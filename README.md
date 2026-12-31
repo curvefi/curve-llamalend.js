@@ -1861,6 +1861,9 @@ await lendMarket.leverageZapV2.createLoan({ userCollateral, debt, range, minRecv
 
 ## MintMarket
 
+Mint markets have two versions, `v1` and `v2`, with the same methods. The differences and the changes since 2.X.X are described in
+[docs/MIGRATION_MINT_MARKETS.md](docs/MIGRATION_MINT_MARKETS.md).
+
 ### MintMarket fields
 
 ```ts
@@ -1874,6 +1877,8 @@ import {llamalend} from "./llamalend";
 
     mintMarket.id;
     // eth
+    mintMarket.version;
+    // v1
     mintMarket.address;
     // 0x3897810a334833184Ef7D6B419ba4d78EC2bBF80
     mintMarket.controller;
@@ -2003,50 +2008,50 @@ import llamalend from "@curvefi/llamalend-api";
     
     // --- CREATE LOAN ---
 
-    await mintMarket.oraclePrice();
+    await mintMarket.prices.oraclePrice();
     // 3000.0
-    await mintMarket.price();
+    await mintMarket.prices.price();
     // 3045.569137149127502965
-    await mintMarket.basePrice();
+    await mintMarket.prices.basePrice();
     // '3000.0'
     await mintMarket.wallet.balances();
     // { stablecoin: '0.0', collateral: '1.0' }
-    await mintMarket.createLoanMaxRecv(0.5, 5);
+    await mintMarket.loan.createLoanMaxRecv(0.5, 5);
     // 1375.74670276529114147
-    await mintMarket.createLoanBands(0.5, 1000, 5);
+    await mintMarket.loan.createLoanBands(0.5, 1000, 5);
     // [ 36, 32 ]
-    await mintMarket.createLoanPrices(0.5, 1000, 5);
+    await mintMarket.loan.createLoanPrices(0.5, 1000, 5);
     // [ '2068.347257607234777', '2174.941007873561634' ]
-    await mintMarket.createLoanHealth(0.5, 1000, 5);  // FULL
+    await mintMarket.loan.createLoanHealth(0.5, 1000, 5);  // FULL
     // 45.191203147616155
-    await mintMarket.createLoanHealth(0.5, 1000, 5, false);  // NOT FULL
+    await mintMarket.loan.createLoanHealth(0.5, 1000, 5, false);  // NOT FULL
     // 3.9382535412942367
     
-    await mintMarket.createLoanIsApproved(0.5);
+    await mintMarket.loan.createLoanIsApproved(0.5);
     // false
-    await mintMarket.createLoanApprove(0.5);
+    await mintMarket.loan.createLoanApprove(0.5);
     // [
     //     '0xc111e471715ae6f5437e12d3b94868a5b6542cd7304efca18b5782d315760ae5'
     // ]
-    await mintMarket.createLoan(0.5, 1000, 5);
+    await mintMarket.loan.createLoan(0.5, 1000, 5);
 
-    await mintMarket.debt();  // OR await mintMarket.debt(address);
+    await mintMarket.userPosition.userDebt();  // OR await mintMarket.userPosition.userDebt(address);
     // 1000.0
-    await mintMarket.loanExists();
+    await mintMarket.userPosition.userLoanExists();
     // true
-    await mintMarket.userHealth();  // FULL
+    await mintMarket.userPosition.userHealth();  // FULL
     // 45.1912031476161562 %
-    await mintMarket.userHealth(false);  // NOT FULL
+    await mintMarket.userPosition.userHealth(false);  // NOT FULL
     // 3.9382535412942379
-    await mintMarket.userRange()
+    await mintMarket.userPosition.userRange()
     // 5
-    await mintMarket.userBands();
+    await mintMarket.userPosition.userBands();
     // [ 36, 32 ]
-    await mintMarket.userPrices();
+    await mintMarket.userPosition.userPrices();
     // [ '2068.347257607234777', '2174.941007873561634' ]
-    await mintMarket.userState();
-    // { collateral: '0.5', stablecoin: '0.0', debt: '1000.0' }
-    await mintMarket.userBandsBalances();
+    await mintMarket.userPosition.userState();
+    // { collateral: '0.5', stablecoin: '0.0', debt: '1000.0', N: '5', isSoftLiquidation: false }
+    await mintMarket.userPosition.userBandsBalances();
     // {
     //     '32': { stablecoin: '0.0', collateral: '0.1' },
     //     '33': { stablecoin: '0.0', collateral: '0.1' },
@@ -2057,23 +2062,23 @@ import llamalend from "@curvefi/llamalend-api";
 
     // --- BORROW MORE ---
 
-    await mintMarket.borrowMoreMaxRecv(0.1);
+    await mintMarket.loan.borrowMoreMaxRecv(0.1);
     // 650.896043318349376298
-    await mintMarket.borrowMoreBands(0.1, 500);
+    await mintMarket.loan.borrowMoreBands(0.1, 500);
     // [ 14, 10 ]
-    await mintMarket.borrowMorePrices(0.1, 500);
+    await mintMarket.loan.borrowMorePrices(0.1, 500);
     // [ '2580.175063923865968', '2713.146225026413746' ]
-    await mintMarket.borrowMoreHealth(0.1, 500);  // FULL
+    await mintMarket.loan.borrowMoreHealth(0.1, 500);  // FULL
     // 15.200984677843693 %
-    await mintMarket.borrowMoreHealth(0.1, 500, false);  // NOT FULL
+    await mintMarket.loan.borrowMoreHealth(0.1, 500, false);  // NOT FULL
     // 3.7268336789002429 %
     
-    await mintMarket.borrowMoreIsApproved(0.1);
+    await mintMarket.loan.borrowMoreIsApproved(0.1);
     // true
-    await mintMarket.borrowMoreApprove(0.1);
+    await mintMarket.loan.borrowMoreApprove(0.1);
     // []
     
-    await mintMarket.borrowMore(0.1, 500);
+    await mintMarket.loan.borrowMore(0.1, 500);
 
     // Full health: 15.200984677843694 %
     // Not full health: 3.7268336789002439 %
@@ -2083,21 +2088,21 @@ import llamalend from "@curvefi/llamalend-api";
 
     // --- ADD COLLATERAL ---
 
-    await mintMarket.addCollateralBands(0.2);
+    await mintMarket.loan.addCollateralBands(0.2);
     // [ 43, 39 ]
-    await mintMarket.addCollateralPrices(0.2);
+    await mintMarket.loan.addCollateralPrices(0.2);
     // [ '1927.834806254156043', '2027.187147180850842' ]
-    await mintMarket.addCollateralHealth(0.2);  // FULL
+    await mintMarket.loan.addCollateralHealth(0.2);  // FULL
     // 55.2190795613534006
-    await mintMarket.addCollateralHealth(0.2, false);  // NOT FULL
+    await mintMarket.loan.addCollateralHealth(0.2, false);  // NOT FULL
     // 3.3357274109987789
     
-    await mintMarket.addCollateralIsApproved(0.2);
+    await mintMarket.loan.addCollateralIsApproved(0.2);
     // true
-    await mintMarket.addCollateralApprove(0.2);
+    await mintMarket.loan.addCollateralApprove(0.2);
     // []
     
-    await mintMarket.addCollateral(0.2);  // OR await mintMarket.addCollateral(0.2, forAddress);
+    await mintMarket.loan.addCollateral(0.2);  // OR await mintMarket.loan.addCollateral(0.2, forAddress);
 
     // Full health: 55.2190795613534014 %
     // Not full health: 3.3357274109987797 %
@@ -2107,18 +2112,18 @@ import llamalend from "@curvefi/llamalend-api";
 
     // --- REMOVE COLLATERAL ---
 
-    await mintMarket.maxRemovable()
+    await mintMarket.loan.maxRemovable()
     // 0.254841506439755199
-    await mintMarket.removeCollateralBands(0.1);
+    await mintMarket.loan.removeCollateralBands(0.1);
     // [ 29, 25 ]
-    await mintMarket.removeCollateralPrices(0.1);
+    await mintMarket.loan.removeCollateralPrices(0.1);
     // [ '2219.101120164841944', '2333.46407819744091' ]
-    await mintMarket.removeCollateralHealth(0.1);  // FULL
+    await mintMarket.loan.removeCollateralHealth(0.1);  // FULL
     // 35.1846612411492316
-    await mintMarket.removeCollateralHealth(0.1, false);  // NOT FULL
+    await mintMarket.loan.removeCollateralHealth(0.1, false);  // NOT FULL
     // 4.0796515570298074
     
-    await mintMarket.removeCollateral(0.1);
+    await mintMarket.loan.removeCollateral(0.1);
 
     // Full health: 35.1846612411492326 %
     // Not full health: 4.0796515570298084 %
@@ -2131,20 +2136,20 @@ import llamalend from "@curvefi/llamalend-api";
     await mintMarket.wallet.balances();
     // { stablecoin: '1500.0', collateral: '0.3' }
 
-    await mintMarket.repayBands(1000);
+    await mintMarket.loan.repayBands({ debt: 1000 });
     // [ 139, 135 ]
-    await mintMarket.repayPrices(1000);
+    await mintMarket.loan.repayPrices({ debt: 1000 });
     // [ '734.595897104762463', '772.453820291837448' ]
-    await mintMarket.repayHealth(1000);  // FULL
+    await mintMarket.loan.repayHealth({ debt: 1000 });  // FULL
     // 315.2178906180373138
-    await mintMarket.repayHealth(1000, false);  // NOT FULL
+    await mintMarket.loan.repayHealth({ debt: 1000, full: false });  // NOT FULL
     // 3.3614254588945566
     
-    await mintMarket.repayIsApproved(1000);
+    await mintMarket.loan.repayIsApproved(1000);
     // true
-    await mintMarket.repayApprove(1000);
+    await mintMarket.loan.repayApprove(1000);
     // []
-    await mintMarket.repay(1000);
+    await mintMarket.loan.repay({ debt: 1000 });
 
     // Full health: 315.2178906180373149 %
     // Not full health: 3.3614254588945577 %
@@ -2154,11 +2159,11 @@ import llamalend from "@curvefi/llamalend-api";
 
     // --- FULL REPAY ---
 
-    await mintMarket.fullRepayIsApproved();
+    await mintMarket.loan.fullRepayIsApproved();
     // true
-    await mintMarket.fullRepayApprove();
+    await mintMarket.loan.fullRepayApprove();
     // []
-    await mintMarket.fullRepay();
+    await mintMarket.loan.fullRepay();
 
     // Loan exists: false
     // State: { collateral: '0.0', stablecoin: '0.0', debt: '0.0' }
@@ -2171,7 +2176,7 @@ import llamalend from "@curvefi/llamalend-api";
 
     const mintMarket = llamalend.getMintMarket('eth');
 
-    await mintMarket.createLoanMaxRecvAllRanges(1);
+    await mintMarket.loan.createLoanMaxRecvAllRanges(1);
     // {
     //     '5': '2751.493405530582454486',
     //     '6': '2737.828112577888632315',
@@ -2195,7 +2200,7 @@ import llamalend from "@curvefi/llamalend-api";
     //     '50': '2217.556229455652339229'
     // }
 
-    await mintMarket.createLoanBandsAllRanges(1, 2600);
+    await mintMarket.loan.createLoanBandsAllRanges(1, 2600);
     // {
     //     '5': [ 10, 6 ],
     //     '6': [ 11, 6 ],
@@ -2219,7 +2224,7 @@ import llamalend from "@curvefi/llamalend-api";
     //     '50': null
     // }
 
-    await mintMarket.createLoanPricesAllRanges(1, 2600);
+    await mintMarket.loan.createLoanPricesAllRanges(1, 2600);
     // {
     //     '5': [ '2686.01476277614933533', '2824.440448203' ],
     //     '6': [ '2659.154615148387841976', '2824.440448203' ],
@@ -2258,19 +2263,19 @@ import llamalend from "@curvefi/llamalend-api";
     // }
 
 
-    await mintMarket.maxSwappable(0, 1);
+    await mintMarket.amm.maxSwappable(0, 1);
     // 380.672763174593107707
-    await mintMarket.swapExpected(0, 1, 100);  // 100 - in_amount
+    await mintMarket.amm.swapExpected(0, 1, 100);  // 100 - in_amount
     // 0.03679356627103543 (out_amount)
-    await mintMarket.swapRequired(0, 1, 0.03679356627103543);  // 0.03679356627103543 - out_amount
+    await mintMarket.amm.swapRequired(0, 1, 0.03679356627103543);  // 0.03679356627103543 - out_amount
     // 100.000000000000000558 (in_amount)
-    await mintMarket.swapPriceImpact(0, 1, 100);
+    await mintMarket.amm.swapPriceImpact(0, 1, 100);
     // 0.170826
-    await mintMarket.swapIsApproved(0, 100);
+    await mintMarket.amm.swapIsApproved(0, 100);
     // true
-    await mintMarket.swapApprove(0, 100);
+    await mintMarket.amm.swapApprove(0, 100);
     // []
-    await mintMarket.swap(0, 1, 100, 0.1);
+    await mintMarket.amm.swap(0, 1, 100, 0.1);
 
     await mintMarket.wallet.balances();
     // {
@@ -2297,13 +2302,13 @@ import llamalend from "@curvefi/llamalend-api";
     //     debt: '3053.026929417074184827'
     // }
     
-    await mintMarket.tokensToLiquidate();
+    await mintMarket.loan.tokensToLiquidate();
     // 301.533523886491869218
-    await mintMarket.selfLiquidateIsApproved();
+    await mintMarket.loan.selfLiquidateIsApproved();
     // true
-    await mintMarket.selfLiquidateApprove();
+    await mintMarket.loan.selfLiquidateApprove();
     // []
-    await mintMarket.selfLiquidate(0.1); // slippage = 0.1 %
+    await mintMarket.loan.selfLiquidate(0.1); // slippage = 0.1 %
 
     // Wallet balances: { stablecoin: '0.0', collateral: '1.0' }
     // State: { collateral: '0.0', stablecoin: '0.0', debt: '0.0' }
@@ -2323,20 +2328,20 @@ import llamalend from "@curvefi/llamalend-api";
     //     stablecoin: '301.533523886491869218',
     //     collateral: '0.860611976623971606'
     // }
-    await mintMarket.userState(addressToLiquidate);
+    await mintMarket.userPosition.userState(addressToLiquidate);
     // State of the account we are goning to liquidate: {
     //     collateral: '0.139388023376028394',
     //     stablecoin: '2751.493405530582315609',
     //     debt: '3053.026929417074184827'
     // }
     
-    await mintMarket.tokensToLiquidate(addressToLiquidate);
+    await mintMarket.loan.tokensToLiquidate(addressToLiquidate);
     // 301.533523886491869218
-    await mintMarket.liquidateIsApproved();
+    await mintMarket.loan.liquidateIsApproved();
     // true
-    await mintMarket.liquidateApprove();
+    await mintMarket.loan.liquidateApprove();
     // []
-    await mintMarket.liquidate(addressToLiquidate, 0.1); // slippage = 0.1 %
+    await mintMarket.loan.liquidate(addressToLiquidate, 0.1); // slippage = 0.1 %
 
     // Liquidator wallet balances: { stablecoin: '0.0', collateral: '1.0' }
     // State of liquidated account: { collateral: '0.0', stablecoin: '0.0', debt: '0.0' }
@@ -2350,7 +2355,7 @@ import llamalend from "@curvefi/llamalend-api";
 
     const mintMarket = llamalend.getMintMarket('sfrxeth');
 
-    console.log(await mintMarket.userLoss("0x0063046686E46Dc6F15918b61AE2B121458534a5"));
+    console.log(await mintMarket.userPosition.userLoss("0x0063046686E46Dc6F15918b61AE2B121458534a5"));
     // {
     //     deposited_collateral: '929.933909709140155529',
     //     current_collateral_estimation: '883.035865972092328038',
@@ -2411,27 +2416,27 @@ import llamalend from "@curvefi/llamalend-api";
     await mintMarket.leverage.createLoan(1, 1000, 5);
     // 0x0c6fbfdbd5c35d84b6137d3f27b91235100c540f97d87f27eefe9c53d3fe2727
 
-    await mintMarket.debt();  // OR await mintMarket.debt(address);
+    await mintMarket.userPosition.userDebt();  // OR await mintMarket.userPosition.userDebt(address);
     // 1000.0
-    await mintMarket.loanExists();
+    await mintMarket.userPosition.userLoanExists();
     // true
-    await mintMarket.userHealth();  // FULL
+    await mintMarket.userPosition.userHealth();  // FULL
     // 202.9745534261399119
-    await mintMarket.userHealth(false);  // NOT FULL
+    await mintMarket.userPosition.userHealth(false);  // NOT FULL
     // 3.664403959327331
-    await mintMarket.userRange()
+    await mintMarket.userPosition.userRange()
     // 5
-    await mintMarket.userBands();
+    await mintMarket.userPosition.userBands();
     // [ 103, 99 ]
-    await mintMarket.userPrices();
+    await mintMarket.userPosition.userPrices();
     // [ '731.101559601446893847', '768.779399612218705572' ]
-    await mintMarket.userState();
+    await mintMarket.userPosition.userState();
     // {
     //     collateral: '1.47084941027800225',
     //     stablecoin: '0.0',
     //     debt: '1000.0'
     // }
-    await mintMarket.userBandsBalances();
+    await mintMarket.userPosition.userBandsBalances();
     // {
     //     '99': { stablecoin: '0.0', collateral: '0.29416988205560045' },
     //     '100': { stablecoin: '0.0', collateral: '0.29416988205560045' },
@@ -2553,7 +2558,7 @@ import llamalend from "@curvefi/llamalend-api";
     const mintMarket = llamalend.getMintMarket('wsteth');
 
 
-    await mintMarket.userState();
+    await mintMarket.userPosition.userState();
     // {
     //     collateral: '1.532865973844812038',
     //     stablecoin: '0.0',
@@ -2580,21 +2585,21 @@ import llamalend from "@curvefi/llamalend-api";
 
     await mintMarket.deleverage.repay(0.5, 0.3)
 
-    await mintMarket.userState()
+    await mintMarket.userPosition.userState()
     // {
     //     collateral: '1.032865973844812038',
     //     stablecoin: '0.0',
     //     debt: '63.006629410173187253'
     // }
-    await mintMarket.userBands()
+    await mintMarket.userPosition.userBands()
     // [ 344, 340 ]
-    await mintMarket.userPrices()
+    await mintMarket.userPosition.userPrices()
     // [ '65.389377792947951092', '68.759265987930143609' ]
-    await mintMarket.userHealth()  // FULL
+    await mintMarket.userPosition.userHealth()  // FULL
     // 2962.6210276926274746
-    await mintMarket.userHealth(false)  // NOT FULL
+    await mintMarket.userPosition.userHealth(false)  // NOT FULL
     // 3.3352898532375197
-    await mintMarket.userBandsBalances()
+    await mintMarket.userPosition.userBandsBalances()
     // {
     //     '340': { stablecoin: '0.0', collateral: '0.20657319476896241' },
     //     '341': { stablecoin: '0.0', collateral: '0.206573194768962407' },
@@ -2710,7 +2715,7 @@ Available for mint markets with `isDeleverageSupported` (markets fetched from th
     await mintMarket.leverageZapV2.createLoan({ userCollateral, debt, range, minRecv, router, calldata });
     // 0xeb1b7a92bcb02598f00dc8bbfe8fa3a554e7a2b1ca764e0ee45e2bf583edf731
 
-    await mintMarket.userState();
+    await mintMarket.userPosition.userState();
     // {
     //     collateral: '1.30511433',
     //     stablecoin: '0.0',
@@ -2990,20 +2995,20 @@ Available for mint markets with `isDeleverageSupported` (markets fetched from th
     //     vaultShares: '1400000000.0',
     //     gauge: '0'
     // }
-    await mintMarket.userState();
+    await mintMarket.userPosition.userState();
     // {
     //     collateral: '1.945616160868693648',
     //     borrowed: '0.0',
     //     debt: '2000.0',
     //     N: '10'
     // }
-    await mintMarket.userBands();
+    await mintMarket.userPosition.userBands();
     // [ 76, 67 ]
-    await mintMarket.userPrices();
+    await mintMarket.userPosition.userPrices();
     // [ '1027.977718614028011906', '1187.061430251609195098' ]
-    await mintMarket.userHealth();
+    await mintMarket.userPosition.userHealth();
     // 195.8372633833293605
-    await mintMarket.userHealth(false);
+    await mintMarket.userPosition.userHealth(false);
     // 3.2518122092914609
 
     
@@ -3068,18 +3073,18 @@ Available for mint markets with `isDeleverageSupported` (markets fetched from th
     //     vaultShares: '1400000000.0',
     //     gauge: '0'
     // }
-    await mintMarket.userState();
+    await mintMarket.userPosition.userState();
     // {
     //     collateral: '7.727839965845165558',
     //     borrowed: '0.0',
     //     debt: '12000.000010193901375446',
     //     N: '10'
     // }
-    await mintMarket.userBands();
+    await mintMarket.userPosition.userBands();
     // [ 47, 38 ]
-    await mintMarket.userPrices();
+    await mintMarket.userPosition.userPrices();
     // [ '1560.28248267408177179', '1801.742510509320950242' ]
-    await mintMarket.userHealth();
+    await mintMarket.userPosition.userHealth();
     // 91.6519475547753288
     await lendMarket.userHealth(false);
     // 3.7449386373872907
@@ -3145,20 +3150,20 @@ Available for mint markets with `isDeleverageSupported` (markets fetched from th
     //     vaultShares: '1400000000.0',
     //     gauge: '0'
     // }
-    await mintMarket.userState();
+    await mintMarket.userPosition.userState();
     // {
     //     collateral: '5.727839965845165558',
     //     borrowed: '0.0',
     //     debt: '992.083214663467727334',
     //     N: '10'
     // }
-    await mintMarket.userBands();
+    await mintMarket.userPosition.userBands();
     // [ 199, 190 ]
-    await mintMarket.userPrices();
+    await mintMarket.userPosition.userPrices();
     // [ '175.13096689602455189', '202.233192685995210783' ]
-    await mintMarket.userHealth();
+    await mintMarket.userPosition.userHealth();
     // 1716.0249924305707883
-    await mintMarket.userHealth(false);
+    await mintMarket.userPosition.userHealth(false);
     // 3.6389352509210336
 })()
 ```

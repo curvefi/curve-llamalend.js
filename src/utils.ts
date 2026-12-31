@@ -492,7 +492,7 @@ export const getGasInfoForL2 = async function (this: Llamalend): Promise<Record<
 export const totalSupply = async function (this: Llamalend): Promise<{ total: string, minted: string, pegKeepersDebt: string }> {
     const calls = [];
     for (const llammaId of this.getMintMarketList()) {
-        const controllerAddress = this.constants.LLAMMAS[llammaId].controller_address;
+        const controllerAddress = (this.constants.LLAMMAS[llammaId] || this.constants.LLAMMAS_V2[llammaId]).controller_address;
         const controllerContract = this.contracts[controllerAddress].multicallContract;
         calls.push(controllerContract.minted(), controllerContract.redeemed());
     }

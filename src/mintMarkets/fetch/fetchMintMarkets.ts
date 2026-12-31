@@ -1,80 +1,111 @@
 import type { Llamalend } from "../../llamalend.js";
+import type { ILlamma } from "../../interfaces.js";
 import { _getCrvUsdMarketsData } from "../../external-api.js";
 import ERC20ABI from '../../constants/abis/ERC20.json' with {type: 'json'};
 import llammaABI from "../../constants/abis/crvUSD/llamma.json" with {type: 'json'};
-import controllerABI from "../../constants/abis/crvUSD/controller.json" with {type: 'json'};
-import controllerV2ABI from "../../constants/abis/crvUSD/controller_v2.json" with {type: 'json'};
-import {extractDecimals} from "../../constants/utils.js";
+import {LLAMMAS} from "../../constants/llammas.js";
 import {handleMultiCallResponse} from "../../utils.js";
-import {resolveMonetaryPolicyAbi} from "../monetaryPolicyAbi.js";
+import {resolveMintControllerAbi, setupMintMarketContracts, NATIVE_ETH_PLACEHOLDER} from "../setupContracts.js";
 
-export const fetchMintMarketsByAPI = async (llamalend: Llamalend): Promise<void> => {
-    if (llamalend.chainId !== 1) return;
+export const MINT_MARKET_V2_ID_SUFFIX = "-v2";
 
-    const data = await _getCrvUsdMarketsData();
+const BUILT_IN_CONTROLLERS: ReadonlySet<string> = new Set(Object.values(LLAMMAS).map((l) => l.controller_address));
 
-    const existingControllers = new Set(
-        Object.values(llamalend.constants.LLAMMAS).map((l) => l.controller_address)
-    );
+const V1_CONTROLLERS: ReadonlySet<string> = new Set([
+    ...BUILT_IN_CONTROLLERS,
+    "0x652aea6b22310c89dcc506710cad24d2dba56b11",
+    "0xf8c786b1064889ffd3c8a08b48d5e0c159f4cbe3",
+    "0x8aca5a776a878ea1f8967e70a23b8563008f58ef",
+]);
 
-    const newMarkets = data
-        .filter((m) => !existingControllers.has(m.address.toLowerCase()))
-        .reverse();
+interface IFetchedMintMarket {
+    index: number,
+    amm: string,
+    controller: string,
+    monetary_policy: string,
+    collateral: string,
+    collateral_symbol: string,
+    collateral_decimals: number,
+    A: number,
+}
 
-    if (newMarkets.length === 0) return;
+const isRegistered = (llamalend: Llamalend, controller: string): boolean =>
+    [llamalend.constants.LLAMMAS, llamalend.constants.LLAMMAS_V2]
+        .some((markets) => Object.values(markets).some((l) => l.controller_address === controller));
 
-    const N1 = Object.keys(llamalend.constants.LLAMMAS).length;
-    const controllers = newMarkets.map((m) => m.address.toLowerCase());
-    const amms = newMarkets.map((m) => m.llamma.toLowerCase());
-    const collaterals = newMarkets.map((m) => m.collateral_token.address.toLowerCase());
+const selectNewMarkets = <T extends { controller: string }>(llamalend: Llamalend, markets: T[], version: ILlamma["version"]): T[] =>
+    markets.filter(({ controller }) =>
+        V1_CONTROLLERS.has(controller) === (version === "v1") && !isRegistered(llamalend, controller));
 
-    for (const collateral of collaterals) llamalend.setContract(collateral, ERC20ABI);
-    for (const amm of amms) llamalend.setContract(amm, llammaABI);
-    for (const controller of controllers) llamalend.setContract(controller, controllerV2ABI);
+const generateMarketId = (markets: Record<string, ILlamma>, symbol: string, version: ILlamma["version"]): string => {
+    const suffix = version === "v2" ? MINT_MARKET_V2_ID_SUFFIX : "";
+    let id = symbol + suffix;
+    for (let i = 2; id in markets; i++) id = symbol + i + suffix;
 
-    for (let i = 0; i < newMarkets.length; i++) {
-        const market = newMarkets[i];
-        const collateral_address = collaterals[i];
-        const is_eth = collateral_address === llamalend.constants.WETH;
-        const collateral_symbol = market.collateral_token.symbol.toLocaleLowerCase();
-        const monetary_policy_address = market.monetary_policy_address.toLowerCase();
+    return id;
+};
 
-        llamalend.setContract(monetary_policy_address, resolveMonetaryPolicyAbi(monetary_policy_address));
+const registerMarkets = (llamalend: Llamalend, markets: IFetchedMintMarket[], version: ILlamma["version"]): void => {
+    const isV1 = version === "v1";
+    const registry = isV1 ? llamalend.constants.LLAMMAS : llamalend.constants.LLAMMAS_V2;
 
-        const _llammaId = is_eth ? "eth" : collateral_symbol.toLowerCase();
-        let llammaId = _llammaId;
-        let j = 2;
-        while (llammaId in llamalend.constants.LLAMMAS) llammaId = _llammaId + j++;
+    for (const market of markets) {
+        if (isRegistered(llamalend, market.controller)) continue;
 
-        llamalend.constants.LLAMMAS[llammaId] = {
-            amm_address: amms[i],
-            controller_address: controllers[i],
-            monetary_policy_address,
-            collateral_address: is_eth ? "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" : collateral_address,
-            leverage_zap: llamalend.constants.ALIASES.leverage_zap_deprecated,
-            deleverage_zap: "0x0000000000000000000000000000000000000000",
-            collateral_symbol: is_eth ? "ETH" : collateral_symbol,
-            collateral_decimals: market.collateral_token.decimals,
+        const isNativeEth = isV1 && market.collateral === llamalend.constants.WETH;
+
+        const llammaData: ILlamma = {
+            version,
+            amm_address: market.amm,
+            controller_address: market.controller,
+            monetary_policy_address: market.monetary_policy,
+            collateral_address: isNativeEth ? NATIVE_ETH_PLACEHOLDER : market.collateral,
+            leverage_zap: isV1 ? llamalend.constants.ALIASES.leverage_zap_deprecated : llamalend.constants.ZERO_ADDRESS,
+            deleverage_zap: llamalend.constants.ZERO_ADDRESS,
+            collateral_symbol: isNativeEth ? "ETH" : market.collateral_symbol,
+            collateral_decimals: market.collateral_decimals,
             min_bands: 4,
             max_bands: 50,
             default_bands: 10,
-            A: market.amm_a,
-            is_deleverage_supported: true,
-            index: N1 + i,
+            A: market.A,
+            is_deleverage_supported: isV1,
+            index: market.index,
         };
-        llamalend.constants.MINT_MARKET_IDS[controllers[i]] = llammaId;
-    }
+        setupMintMarketContracts(llamalend, llammaData);
 
-    llamalend.constants.DECIMALS = {...llamalend.constants.DECIMALS, ...extractDecimals(llamalend.constants.LLAMMAS)}
+        const id = generateMarketId(registry, isNativeEth ? "eth" : market.collateral_symbol, version);
+        registry[id] = llammaData;
+        llamalend.constants.MINT_MARKET_IDS[market.controller] = id;
+    }
 };
 
-export const fetchMintMarketsByBlockchain = async (llamalend: Llamalend): Promise<void> => {
+export const fetchMintMarketsByAPI = async (llamalend: Llamalend, version: ILlamma["version"] = "v1"): Promise<void> => {
+    if (llamalend.chainId !== 1) return;
+
+    const markets = (await _getCrvUsdMarketsData())
+        .filter((market) => !BUILT_IN_CONTROLLERS.has(market.address.toLowerCase()))
+        .reverse()
+        .map((market, i) => ({
+            index: BUILT_IN_CONTROLLERS.size + i,
+            amm: market.llamma.toLowerCase(),
+            controller: market.address.toLowerCase(),
+            monetary_policy: market.monetary_policy_address.toLowerCase(),
+            collateral: market.collateral_token.address.toLowerCase(),
+            collateral_symbol: market.collateral_token.symbol.toLowerCase(),
+            collateral_decimals: market.collateral_token.decimals,
+            A: market.amm_a,
+        }));
+
+    registerMarkets(llamalend, selectNewMarkets(llamalend, markets, version), version);
+};
+
+export const fetchMintMarketsByBlockchain = async (llamalend: Llamalend, version: ILlamma["version"] = "v1"): Promise<void> => {
     if (llamalend.chainId !== 1) return;
 
     const factoryContract = llamalend.contracts[llamalend.constants.FACTORY].contract;
     const factoryMulticallContract = llamalend.contracts[llamalend.constants.FACTORY].multicallContract;
 
-    const N1 = Object.keys(llamalend.constants.LLAMMAS).length;
+    const N1 = BUILT_IN_CONTROLLERS.size;
     const N2 = await factoryContract.n_collaterals(llamalend.constantOptions);
 
     const coreCallsMap = ['collaterals', 'amms', 'controllers'];
@@ -92,65 +123,39 @@ export const fetchMintMarketsByBlockchain = async (llamalend: Llamalend): Promis
         collaterals: string[]; amms: string[]; controllers: string[];
     };
 
-    if (collaterals.length === 0) return;
+    const markets = selectNewMarkets(llamalend, controllers.map((controller, i) => ({
+        index: N1 + i,
+        amm: amms[i],
+        controller,
+        collateral: collaterals[i],
+    })), version);
+    if (markets.length === 0) return;
 
-    const N = collaterals.length;
-
-    for (const collateral of collaterals) llamalend.setContract(collateral, ERC20ABI);
-    for (const amm of amms) llamalend.setContract(amm, llammaABI);
-    for (let i = 0; i < N; i++) {
-        llamalend.setContract(controllers[i], i >= N - 3 ? controllerV2ABI : controllerABI);
-    }
-
+    const controllerABI = resolveMintControllerAbi({ version, is_deleverage_supported: version === "v1" });
     const detailsCallsMap = ['symbols', 'decimals', 'amm_a', 'monetary_policies'];
     calls = [];
-    for (let i = 0; i < N; i++) {
+    for (const { amm, controller, collateral } of markets) {
+        llamalend.setContract(collateral, ERC20ABI);
+        llamalend.setContract(amm, llammaABI);
+        llamalend.setContract(controller, controllerABI);
+
         calls.push(
-            llamalend.contracts[collaterals[i]].multicallContract.symbol(),
-            llamalend.contracts[collaterals[i]].multicallContract.decimals(),
-            llamalend.contracts[amms[i]].multicallContract.A(),
-            llamalend.contracts[controllers[i]].multicallContract.monetary_policy()
+            llamalend.contracts[collateral].multicallContract.symbol(),
+            llamalend.contracts[collateral].multicallContract.decimals(),
+            llamalend.contracts[amm].multicallContract.A(),
+            llamalend.contracts[controller].multicallContract.monetary_policy()
         );
     }
 
-    const flat = (await llamalend.multicallProvider.all(calls)).map((x) =>
-        typeof x === "string" ? x.toLowerCase() : x
-    );
-    const { symbols, decimals, amm_a, monetary_policies } = handleMultiCallResponse(detailsCallsMap, flat) as {
-        symbols: string[]; decimals: unknown[]; amm_a: unknown[]; monetary_policies: string[];
+    const { symbols, decimals, amm_a, monetary_policies } = handleMultiCallResponse(detailsCallsMap, await llamalend.multicallProvider.all(calls)) as {
+        symbols: string[]; decimals: bigint[]; amm_a: bigint[]; monetary_policies: string[];
     };
 
-    for (const mp of monetary_policies) llamalend.setContract(mp, resolveMonetaryPolicyAbi(mp));
-
-    for (let i = 0; i < N; i++) {
-        const is_eth = collaterals[i] === llamalend.constants.WETH;
-        const collateral_symbol = symbols[i];
-        const collateral_decimals = Number(decimals[i]);
-        const monetary_policy_address = monetary_policies[i];
-
-        const _llammaId: string = is_eth ? "eth" : collateral_symbol.toLowerCase();
-        let llammaId = _llammaId;
-        let j = 2;
-        while (llammaId in llamalend.constants.LLAMMAS) llammaId = _llammaId + j++;
-
-        llamalend.constants.LLAMMAS[llammaId] = {
-            amm_address: amms[i],
-            controller_address: controllers[i],
-            monetary_policy_address,
-            collateral_address: is_eth ? "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" : collaterals[i],
-            leverage_zap: llamalend.constants.ALIASES.leverage_zap_deprecated,
-            deleverage_zap: "0x0000000000000000000000000000000000000000",
-            collateral_symbol: is_eth ? "ETH" : collateral_symbol,
-            collateral_decimals,
-            min_bands: 4,
-            max_bands: 50,
-            default_bands: 10,
-            A: Number(amm_a[i]),
-            is_deleverage_supported: true,
-            index: N1 + i,
-        };
-        llamalend.constants.MINT_MARKET_IDS[controllers[i]] = llammaId;
-    }
-
-    llamalend.constants.DECIMALS = {...llamalend.constants.DECIMALS, ...extractDecimals(llamalend.constants.LLAMMAS)}
+    registerMarkets(llamalend, markets.map((market, i) => ({
+        ...market,
+        monetary_policy: monetary_policies[i].toLowerCase(),
+        collateral_symbol: symbols[i].toLowerCase(),
+        collateral_decimals: Number(decimals[i]),
+        A: Number(amm_a[i]),
+    })), version);
 };

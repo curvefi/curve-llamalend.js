@@ -1,4 +1,4 @@
-import {GetExpectedFn, IDict, ILeverageMetrics, IQuote, TAmount, TGas} from "../../interfaces.js";
+import {GetExpectedFn, IDict, ILeverageMetrics, IQuote, TAmount, TGas} from "../../../interfaces.js";
 
 export interface ILeverageZapV2 {
     hasLeverage: () => boolean,

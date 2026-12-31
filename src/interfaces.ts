@@ -25,6 +25,7 @@ export interface IPartialFrac {
 }
 
 export interface ILlamma {
+    version: 'v1' | 'v2',
     amm_address: string,
     controller_address: string,
     monetary_policy_address: string,
@@ -180,22 +181,6 @@ export interface IQuoteOdos {
     slippage: number,
 }
 
-
-export interface ILlamma {
-    amm_address: string,
-    controller_address: string,
-    monetary_policy_address: string,
-    collateral_address: string,
-    leverage_zap: string,
-    deleverage_zap: string,
-    health_calculator_zap?: string,
-    collateral_symbol: string,
-    collateral_decimals: number,
-    min_bands: number,
-    max_bands: number,
-    default_bands: number,
-    A: number,
-}
 
 export interface IQuote {
     outAmount: string,

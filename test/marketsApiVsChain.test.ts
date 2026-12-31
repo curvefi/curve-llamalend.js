@@ -140,6 +140,7 @@ function collectLendIds(instance: Llamalend): Map<string, string> {
 }
 
 type MintMarketSnapshot = {
+    version: "v1" | "v2";
     index?: number;
     leverageZap: string;
     amm: string;
@@ -153,6 +154,7 @@ type MintMarketSnapshot = {
 
 function snapshotMintMarket(market: MintMarketTemplate): MintMarketSnapshot {
     return {
+        version: market.version,
         index: market.index,
         leverageZap: market.getZapAddress(),
         amm: toLower(market.address),

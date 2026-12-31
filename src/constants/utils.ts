@@ -18,19 +18,5 @@ export const lowerCaseLlammasAddresses = (llammas: IDict<ILlamma>): IDict<ILlamm
     return llammas
 }
 
-export const extractDecimals = (llammas: IDict<ILlamma>): IDict<number> => {
-    const DECIMALS: IDict<number> = {};
-    for (const llammaId in llammas) {
-        if (!Object.prototype.hasOwnProperty.call(llammas, llammaId)) continue;
-        const llamma = llammas[llammaId];
-
-        // Collateral
-        DECIMALS[llamma.collateral_address] = llamma.collateral_decimals;
-    }
-
-    return DECIMALS
-}
-
-
 export const DAY = 86400;
 export const WEEK = 7 * DAY;
