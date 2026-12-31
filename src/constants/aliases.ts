@@ -15,6 +15,7 @@ export const ALIASES_ETHEREUM = lowerCaseValues({
     "leverage_zap_v2_llv2": "0xFE02553d3Ba4c3f39F36a4632F91404DF94b9AE2",
     "leverage_zap_v2_mint": "0xe1834af57923059b4306b468013262d73f344d4e",
     "leverage_zap_v2_mint_transient": "0x227d2f40E3a66C0344D8Af373b4d48A8744d6560",
+    "leverage_zap_v2_mint_v2": "0x0000000000000000000000000000000000000000",
     "leverage_markets_start_id": "9",
     "leverage_markets_transient_start_id": "28",
     "leverage_mint_markets_transient_start_id": "6",

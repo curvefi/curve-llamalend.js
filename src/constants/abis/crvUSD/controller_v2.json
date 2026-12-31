@@ -2,6 +2,82 @@
   {
     "inputs": [
       {
+        "name": "_collateral",
+        "type": "uint256"
+      },
+      {
+        "name": "_debt",
+        "type": "uint256"
+      },
+      {
+        "name": "_N",
+        "type": "uint256"
+      },
+      {
+        "name": "_for",
+        "type": "address"
+      },
+      {
+        "name": "_callbacker",
+        "type": "address"
+      },
+      {
+        "name": "_calldata",
+        "type": "bytes"
+      }
+    ],
+    "name": "create_loan",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "name": "_collateral",
+        "type": "uint256"
+      },
+      {
+        "name": "_debt",
+        "type": "uint256"
+      },
+      {
+        "name": "_for",
+        "type": "address"
+      },
+      {
+        "name": "_callbacker",
+        "type": "address"
+      },
+      {
+        "name": "_calldata",
+        "type": "bytes"
+      }
+    ],
+    "name": "borrow_more",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "name": "_collateral",
+        "type": "uint256"
+      },
+      {
+        "name": "_for",
+        "type": "address"
+      }
+    ],
+    "name": "add_collateral",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
         "name": "_spender",
         "type": "address"
       },
@@ -13,6 +89,125 @@
     "name": "approve",
     "outputs": [],
     "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "name": "_collateral",
+        "type": "uint256"
+      },
+      {
+        "name": "_for",
+        "type": "address"
+      }
+    ],
+    "name": "remove_collateral",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "name": "_wallet_d_debt",
+        "type": "uint256"
+      },
+      {
+        "name": "_for",
+        "type": "address"
+      },
+      {
+        "name": "_max_active_band",
+        "type": "int256"
+      },
+      {
+        "name": "_callbacker",
+        "type": "address"
+      },
+      {
+        "name": "_calldata",
+        "type": "bytes"
+      },
+      {
+        "name": "_shrink",
+        "type": "bool"
+      }
+    ],
+    "name": "repay",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "name": "_value",
+        "type": "uint256"
+      }
+    ],
+    "name": "set_extra_health",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "name": "_user",
+        "type": "address"
+      },
+      {
+        "name": "_min_x",
+        "type": "uint256"
+      },
+      {
+        "name": "_frac",
+        "type": "uint256"
+      },
+      {
+        "name": "_callbacker",
+        "type": "address"
+      },
+      {
+        "name": "_calldata",
+        "type": "bytes"
+      }
+    ],
+    "name": "liquidate",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "save_rate",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "collect_fees",
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "amm",
+    "outputs": [
+      {
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
     "type": "function"
   },
   {
@@ -37,216 +232,8 @@
     "type": "function"
   },
   {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "name": "user",
-        "type": "address"
-      },
-      {
-        "indexed": false,
-        "name": "collateral",
-        "type": "uint256"
-      },
-      {
-        "indexed": false,
-        "name": "debt",
-        "type": "uint256"
-      },
-      {
-        "indexed": false,
-        "name": "n1",
-        "type": "int256"
-      },
-      {
-        "indexed": false,
-        "name": "n2",
-        "type": "int256"
-      },
-      {
-        "indexed": false,
-        "name": "liquidation_discount",
-        "type": "uint256"
-      }
-    ],
-    "name": "UserState",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "name": "user",
-        "type": "address"
-      },
-      {
-        "indexed": false,
-        "name": "collateral_increase",
-        "type": "uint256"
-      },
-      {
-        "indexed": false,
-        "name": "loan_increase",
-        "type": "uint256"
-      }
-    ],
-    "name": "Borrow",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "name": "user",
-        "type": "address"
-      },
-      {
-        "indexed": false,
-        "name": "collateral_decrease",
-        "type": "uint256"
-      },
-      {
-        "indexed": false,
-        "name": "loan_decrease",
-        "type": "uint256"
-      }
-    ],
-    "name": "Repay",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "name": "user",
-        "type": "address"
-      },
-      {
-        "indexed": false,
-        "name": "collateral_decrease",
-        "type": "uint256"
-      }
-    ],
-    "name": "RemoveCollateral",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "name": "liquidator",
-        "type": "address"
-      },
-      {
-        "indexed": true,
-        "name": "user",
-        "type": "address"
-      },
-      {
-        "indexed": false,
-        "name": "collateral_received",
-        "type": "uint256"
-      },
-      {
-        "indexed": false,
-        "name": "stablecoin_received",
-        "type": "uint256"
-      },
-      {
-        "indexed": false,
-        "name": "debt",
-        "type": "uint256"
-      }
-    ],
-    "name": "Liquidate",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": false,
-        "name": "monetary_policy",
-        "type": "address"
-      }
-    ],
-    "name": "SetMonetaryPolicy",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": false,
-        "name": "loan_discount",
-        "type": "uint256"
-      },
-      {
-        "indexed": false,
-        "name": "liquidation_discount",
-        "type": "uint256"
-      }
-    ],
-    "name": "SetBorrowingDiscounts",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": false,
-        "name": "amount",
-        "type": "uint256"
-      },
-      {
-        "indexed": false,
-        "name": "new_supply",
-        "type": "uint256"
-      }
-    ],
-    "name": "CollectFees",
-    "type": "event"
-  },
-  {
-    "inputs": [
-      {
-        "name": "collateral_token",
-        "type": "address"
-      },
-      {
-        "name": "monetary_policy",
-        "type": "address"
-      },
-      {
-        "name": "loan_discount",
-        "type": "uint256"
-      },
-      {
-        "name": "liquidation_discount",
-        "type": "uint256"
-      },
-      {
-        "name": "amm",
-        "type": "address"
-      }
-    ],
-    "name": "constructor",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "constructor"
-  },
-  {
-    "stateMutability": "payable",
-    "type": "fallback"
-  },
-  {
     "inputs": [],
-    "name": "factory",
+    "name": "borrowed_token",
     "outputs": [
       {
         "name": "",
@@ -257,12 +244,29 @@
     "type": "function"
   },
   {
-    "inputs": [],
-    "name": "amm",
+    "inputs": [
+      {
+        "name": "_collateral",
+        "type": "uint256"
+      },
+      {
+        "name": "_debt",
+        "type": "uint256"
+      },
+      {
+        "name": "_N",
+        "type": "uint256"
+      },
+      {
+        "name": "_user",
+        "type": "address"
+      }
+    ],
+    "name": "calculate_debt_n1",
     "outputs": [
       {
         "name": "",
-        "type": "address"
+        "type": "int256"
       }
     ],
     "stateMutability": "view",
@@ -283,7 +287,7 @@
   {
     "inputs": [
       {
-        "name": "user",
+        "name": "_user",
         "type": "address"
       }
     ],
@@ -300,7 +304,260 @@
   {
     "inputs": [
       {
-        "name": "user",
+        "name": "arg0",
+        "type": "address"
+      }
+    ],
+    "name": "extra_health",
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "name": "_user",
+        "type": "address"
+      },
+      {
+        "name": "_full",
+        "type": "bool"
+      }
+    ],
+    "name": "health",
+    "outputs": [
+      {
+        "name": "",
+        "type": "int256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "name": "_collateral",
+        "type": "uint256"
+      },
+      {
+        "name": "_debt",
+        "type": "uint256"
+      },
+      {
+        "name": "_N",
+        "type": "uint256"
+      },
+      {
+        "name": "_for",
+        "type": "address"
+      },
+      {
+        "name": "_full",
+        "type": "bool"
+      }
+    ],
+    "name": "create_loan_health_preview",
+    "outputs": [
+      {
+        "name": "",
+        "type": "int256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "name": "_collateral",
+        "type": "uint256"
+      },
+      {
+        "name": "_for",
+        "type": "address"
+      },
+      {
+        "name": "_full",
+        "type": "bool"
+      }
+    ],
+    "name": "add_collateral_health_preview",
+    "outputs": [
+      {
+        "name": "",
+        "type": "int256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "name": "_collateral",
+        "type": "uint256"
+      },
+      {
+        "name": "_for",
+        "type": "address"
+      },
+      {
+        "name": "_full",
+        "type": "bool"
+      }
+    ],
+    "name": "remove_collateral_health_preview",
+    "outputs": [
+      {
+        "name": "",
+        "type": "int256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "name": "_collateral",
+        "type": "uint256"
+      },
+      {
+        "name": "_debt",
+        "type": "uint256"
+      },
+      {
+        "name": "_for",
+        "type": "address"
+      },
+      {
+        "name": "_full",
+        "type": "bool"
+      }
+    ],
+    "name": "borrow_more_health_preview",
+    "outputs": [
+      {
+        "name": "",
+        "type": "int256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "name": "_d_collateral",
+        "type": "uint256"
+      },
+      {
+        "name": "_d_debt",
+        "type": "uint256"
+      },
+      {
+        "name": "_for",
+        "type": "address"
+      },
+      {
+        "name": "_shrink",
+        "type": "bool"
+      },
+      {
+        "name": "_full",
+        "type": "bool"
+      }
+    ],
+    "name": "repay_health_preview",
+    "outputs": [
+      {
+        "name": "",
+        "type": "int256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "name": "_user",
+        "type": "address"
+      },
+      {
+        "name": "_caller",
+        "type": "address"
+      },
+      {
+        "name": "_frac",
+        "type": "uint256"
+      },
+      {
+        "name": "_full",
+        "type": "bool"
+      }
+    ],
+    "name": "liquidate_health_preview",
+    "outputs": [
+      {
+        "name": "",
+        "type": "int256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "liquidation_discount",
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "name": "arg0",
+        "type": "address"
+      }
+    ],
+    "name": "liquidation_discounts",
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "loan_discount",
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "name": "_user",
         "type": "address"
       }
     ],
@@ -309,6 +566,106 @@
       {
         "name": "",
         "type": "bool"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "name": "arg0",
+        "type": "address"
+      }
+    ],
+    "name": "loan_ix",
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "name": "arg0",
+        "type": "uint256"
+      }
+    ],
+    "name": "loans",
+    "outputs": [
+      {
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "monetary_policy",
+    "outputs": [
+      {
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "n_loans",
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "name": "_user",
+        "type": "address"
+      },
+      {
+        "name": "_frac",
+        "type": "uint256"
+      }
+    ],
+    "name": "tokens_to_liquidate",
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "name": "_user",
+        "type": "address"
+      },
+      {
+        "name": "_d_collateral",
+        "type": "uint256"
+      }
+    ],
+    "name": "tokens_to_shrink",
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256"
       }
     ],
     "stateMutability": "view",
@@ -327,354 +684,12 @@
     "type": "function"
   },
   {
-    "inputs": [
-      {
-        "name": "collateral",
-        "type": "uint256"
-      },
-      {
-        "name": "N",
-        "type": "uint256"
-      },
-      {
-        "name": "current_debt",
-        "type": "uint256"
-      }
-    ],
-    "name": "max_borrowable",
+    "inputs": [],
+    "name": "factory",
     "outputs": [
       {
         "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "name": "debt",
-        "type": "uint256"
-      },
-      {
-        "name": "N",
-        "type": "uint256"
-      }
-    ],
-    "name": "min_collateral",
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "name": "collateral",
-        "type": "uint256"
-      },
-      {
-        "name": "debt",
-        "type": "uint256"
-      },
-      {
-        "name": "N",
-        "type": "uint256"
-      }
-    ],
-    "name": "calculate_debt_n1",
-    "outputs": [
-      {
-        "name": "",
-        "type": "int256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "name": "collateral",
-        "type": "uint256"
-      },
-      {
-        "name": "debt",
-        "type": "uint256"
-      },
-      {
-        "name": "N",
-        "type": "uint256"
-      }
-    ],
-    "name": "create_loan",
-    "outputs": [],
-    "stateMutability": "payable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "name": "collateral",
-        "type": "uint256"
-      },
-      {
-        "name": "debt",
-        "type": "uint256"
-      },
-      {
-        "name": "N",
-        "type": "uint256"
-      },
-      {
-        "name": "callbacker",
         "type": "address"
-      },
-      {
-        "name": "callback_args",
-        "type": "uint256[]"
-      },
-      {
-        "name": "callback_bytes",
-        "type": "bytes"
-      }
-    ],
-    "name": "create_loan_extended",
-    "outputs": [],
-    "stateMutability": "payable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "name": "collateral",
-        "type": "uint256"
-      },
-      {
-        "name": "_for",
-        "type": "address"
-      }
-    ],
-    "name": "add_collateral",
-    "outputs": [],
-    "stateMutability": "payable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "name": "collateral",
-        "type": "uint256"
-      }
-    ],
-    "name": "remove_collateral",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "name": "collateral",
-        "type": "uint256"
-      },
-      {
-        "name": "debt",
-        "type": "uint256"
-      }
-    ],
-    "name": "borrow_more",
-    "outputs": [],
-    "stateMutability": "payable",
-    "type": "function"
-  },
-  {
-    "stateMutability": "nonpayable",
-    "type": "function",
-    "name": "borrow_more_extended",
-    "inputs": [
-      {
-        "name": "collateral",
-        "type": "uint256"
-      },
-      {
-        "name": "debt",
-        "type": "uint256"
-      },
-      {
-        "name": "callbacker",
-        "type": "address"
-      },
-      {
-        "name": "callback_args",
-        "type": "uint256[]"
-      },
-      {
-        "name": "callback_bytes",
-        "type": "bytes"
-      }
-    ],
-    "outputs": []
-  },
-  {
-    "inputs": [
-      {
-        "name": "_d_debt",
-        "type": "uint256"
-      },
-      {
-        "name": "_for",
-        "type": "address"
-      },
-      {
-        "name": "max_active_band",
-        "type": "int256"
-      }
-    ],
-    "name": "repay",
-    "outputs": [],
-    "stateMutability": "payable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "name": "callbacker",
-        "type": "address"
-      },
-      {
-        "name": "callback_args",
-        "type": "uint256[]"
-      },
-      {
-        "name": "callback_bytes",
-        "type": "bytes"
-      }
-    ],
-    "name": "repay_extended",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "name": "user",
-        "type": "address"
-      },
-      {
-        "name": "d_collateral",
-        "type": "int256"
-      },
-      {
-        "name": "d_debt",
-        "type": "int256"
-      },
-      {
-        "name": "full",
-        "type": "bool"
-      },
-      {
-        "name": "N",
-        "type": "uint256"
-      }
-    ],
-    "name": "health_calculator",
-    "outputs": [
-      {
-        "name": "",
-        "type": "int256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "name": "user",
-        "type": "address"
-      },
-      {
-        "name": "min_x",
-        "type": "uint256"
-      }
-    ],
-    "name": "liquidate",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "name": "user",
-        "type": "address"
-      },
-      {
-        "name": "min_x",
-        "type": "uint256"
-      },
-      {
-        "name": "frac",
-        "type": "uint256"
-      },
-      {
-        "name": "use_eth",
-        "type": "bool"
-      },
-      {
-        "name": "callbacker",
-        "type": "address"
-      },
-      {
-        "name": "callback_args",
-        "type": "uint256[]"
-      }
-    ],
-    "name": "liquidate_extended",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "name": "user",
-        "type": "address"
-      }
-    ],
-    "name": "tokens_to_liquidate",
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "name": "user",
-        "type": "address"
-      },
-      {
-        "name": "full",
-        "type": "bool"
-      }
-    ],
-    "name": "health",
-    "outputs": [
-      {
-        "name": "",
-        "type": "int256"
       }
     ],
     "stateMutability": "view",
@@ -682,33 +697,23 @@
   },
   {
     "inputs": [],
-    "name": "users_to_liquidate",
+    "name": "admin_fees",
     "outputs": [
       {
-        "components": [
-          {
-            "name": "user",
-            "type": "address"
-          },
-          {
-            "name": "x",
-            "type": "uint256"
-          },
-          {
-            "name": "y",
-            "type": "uint256"
-          },
-          {
-            "name": "debt",
-            "type": "uint256"
-          },
-          {
-            "name": "health",
-            "type": "int256"
-          }
-        ],
         "name": "",
-        "type": "tuple[]"
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "admin_percentage",
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256"
       }
     ],
     "stateMutability": "view",
@@ -717,37 +722,32 @@
   {
     "inputs": [
       {
-        "name": "_from",
-        "type": "uint256"
+        "name": "_user",
+        "type": "address"
       }
     ],
-    "name": "users_to_liquidate",
+    "name": "user_prices",
     "outputs": [
       {
-        "components": [
-          {
-            "name": "user",
-            "type": "address"
-          },
-          {
-            "name": "x",
-            "type": "uint256"
-          },
-          {
-            "name": "y",
-            "type": "uint256"
-          },
-          {
-            "name": "debt",
-            "type": "uint256"
-          },
-          {
-            "name": "health",
-            "type": "int256"
-          }
-        ],
         "name": "",
-        "type": "tuple[]"
+        "type": "uint256[2]"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "name": "_user",
+        "type": "address"
+      }
+    ],
+    "name": "user_state",
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256[4]"
       }
     ],
     "stateMutability": "view",
@@ -797,147 +797,21 @@
     "type": "function"
   },
   {
-    "inputs": [],
-    "name": "amm_price",
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
     "inputs": [
       {
-        "name": "user",
-        "type": "address"
-      }
-    ],
-    "name": "user_prices",
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256[2]"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "name": "user",
-        "type": "address"
-      }
-    ],
-    "name": "user_state",
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256[4]"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "name": "fee",
-        "type": "uint256"
-      }
-    ],
-    "name": "set_amm_fee",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "name": "fee",
-        "type": "uint256"
-      }
-    ],
-    "name": "set_amm_admin_fee",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "name": "monetary_policy",
-        "type": "address"
-      }
-    ],
-    "name": "set_monetary_policy",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "name": "loan_discount",
+        "name": "_debt",
         "type": "uint256"
       },
       {
-        "name": "liquidation_discount",
+        "name": "_N",
         "type": "uint256"
-      }
-    ],
-    "name": "set_borrowing_discounts",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
+      },
       {
-        "name": "cb",
+        "name": "_user",
         "type": "address"
       }
     ],
-    "name": "set_callback",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "admin_fees",
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "collect_fees",
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "name": "arg0",
-        "type": "address"
-      }
-    ],
-    "name": "liquidation_discounts",
+    "name": "min_collateral",
     "outputs": [
       {
         "name": "",
@@ -950,28 +824,19 @@
   {
     "inputs": [
       {
-        "name": "arg0",
+        "name": "_d_collateral",
         "type": "uint256"
-      }
-    ],
-    "name": "loans",
-    "outputs": [
+      },
       {
-        "name": "",
+        "name": "_N",
+        "type": "uint256"
+      },
+      {
+        "name": "_user",
         "type": "address"
       }
     ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "name": "arg0",
-        "type": "address"
-      }
-    ],
-    "name": "loan_ix",
+    "name": "max_borrowable",
     "outputs": [
       {
         "name": "",
@@ -983,7 +848,7 @@
   },
   {
     "inputs": [],
-    "name": "n_loans",
+    "name": "available_balance",
     "outputs": [
       {
         "name": "",
@@ -995,79 +860,98 @@
   },
   {
     "inputs": [],
+    "name": "version",
+    "outputs": [
+      {
+        "name": "",
+        "type": "string"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "stateMutability": "view",
+    "type": "function",
     "name": "minted",
+    "inputs": [],
     "outputs": [
       {
         "name": "",
         "type": "uint256"
       }
-    ],
-    "stateMutability": "view",
-    "type": "function"
+    ]
   },
   {
-    "inputs": [],
+    "stateMutability": "view",
+    "type": "function",
     "name": "redeemed",
+    "inputs": [],
     "outputs": [
       {
         "name": "",
         "type": "uint256"
       }
-    ],
-    "stateMutability": "view",
-    "type": "function"
+    ]
   },
   {
-    "inputs": [],
-    "name": "monetary_policy",
-    "outputs": [
-      {
-        "name": "",
-        "type": "address"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "liquidation_discount",
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "loan_discount",
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
+    "stateMutability": "nonpayable",
+    "type": "function",
+    "name": "configure",
     "inputs": [
       {
-        "name": "arg0",
+        "name": "_loan_discount",
+        "type": "uint256"
+      },
+      {
+        "name": "_liquidation_discount",
+        "type": "uint256"
+      },
+      {
+        "name": "_monetary_policy",
+        "type": "address"
+      },
+      {
+        "name": "_view_blueprint",
+        "type": "address"
+      },
+      {
+        "name": "_fee",
+        "type": "uint256"
+      },
+      {
+        "name": "_price_oracle",
+        "type": "address"
+      },
+      {
+        "name": "_liquidity_mining_callback",
         "type": "address"
       }
     ],
-    "name": "extra_health",
+    "outputs": []
+  },
+  {
+    "stateMutability": "view",
+    "type": "function",
+    "name": "configurator",
+    "inputs": [],
     "outputs": [
       {
         "name": "",
-        "type": "uint256"
+        "type": "address"
       }
-    ],
+    ]
+  },
+  {
     "stateMutability": "view",
-    "type": "function"
+    "type": "function",
+    "name": "view",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address"
+      }
+    ]
   }
 ]

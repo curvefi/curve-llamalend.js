@@ -1,7 +1,7 @@
 import memoize from "memoizee";
 import BigNumber from "bignumber.js";
-import type { TAmount, TGas, IDict, IQuote, ILeverageMetrics, GetExpectedFn } from "../../interfaces.js";
-import type { MintMarketTemplate } from "../MintMarketTemplate.js";
+import type { TAmount, TGas, IDict, IQuote, ILeverageMetrics, GetExpectedFn } from "../../../interfaces.js";
+import type { MintMarketTemplate } from "../../MintMarketTemplate.js";
 import {
     _getAddress,
     parseUnits,
@@ -16,13 +16,13 @@ import {
     formatNumber,
     _mulBy1_3,
     DIGas,
-    buildCalldataForLeverageZapV2,
+    MAX_ACTIVE_BAND,
     _applyLeverageDebtCut,
     _maxEquityLeverageBN,
-} from "../../utils.js";
-import {Llamalend} from "../../llamalend.js";
+} from "../../../utils.js";
+import type { Llamalend } from "../../../llamalend.js";
 
-export class MintLeverageZapV2Module {
+export abstract class LeverageZapV2BaseModule {
     protected market: MintMarketTemplate;
     protected llamalend: Llamalend;
 
@@ -31,8 +31,30 @@ export class MintLeverageZapV2Module {
         this.llamalend = market.getLlamalend();
     }
 
-    protected _getLeverageZapAddress(): string {
-        return this.llamalend.constants.ALIASES.leverage_zap_v2_mint ?? this.llamalend.constants.ZERO_ADDRESS;
+    public abstract getLeverageZapAddress(): string;
+
+    public abstract hasLeverage(): boolean;
+
+    protected abstract _zapMaxBorrowableArgs(
+        _userCollateral: bigint, _leverageCollateral: bigint, N: number | bigint, _pAvg: bigint
+    ): unknown[];
+
+    protected abstract _calcN1Args(_collateral: bigint, _debt: bigint, N: number, user?: string): unknown[];
+
+    protected abstract _maxAdditionalBorrowable(
+        _stateCollateral: bigint, _dCollateral: bigint, _N: bigint, _stateDebt: bigint, user: string
+    ): Promise<bigint>;
+
+    protected abstract _calcBorrowHealth(
+        _dCollateral: bigint, _dDebt: bigint, N: number, full: boolean, user?: string
+    ): Promise<bigint>;
+
+    protected abstract _calcRepayHealth(
+        _collateralToSpend: bigint, _repaidDebt: bigint, N: number, full: boolean, user: string
+    ): Promise<bigint>;
+
+    protected _repayExtraArgs(): unknown[] {
+        return [];
     }
 
     protected _getControllerId = memoize(async (): Promise<bigint> => {
@@ -50,29 +72,57 @@ export class MintLeverageZapV2Module {
         promise: true,
     });
 
-    protected _zapMaxBorrowableCall(
+    private _zapMaxBorrowableCall(
         _userCollateral: bigint, _leverageCollateral: bigint, N: number | bigint, _pAvg: bigint
     ): Promise<bigint> {
-        const contract = this.llamalend.contracts[this._getLeverageZapAddress()].contract;
-        return contract.max_borrowable(this.market.controller, _userCollateral, _leverageCollateral, N, _pAvg);
+        const contract = this.llamalend.contracts[this.getLeverageZapAddress()].contract;
+        return contract.max_borrowable(...this._zapMaxBorrowableArgs(_userCollateral, _leverageCollateral, N, _pAvg));
     }
 
-    protected _zapMaxBorrowableMulticallCall(
+    private _zapMaxBorrowableMulticallCall(
         _userCollateral: bigint, _leverageCollateral: bigint, N: number | bigint, _pAvg: bigint
     ): any {
-        const contract = this.llamalend.contracts[this._getLeverageZapAddress()].multicallContract;
-        return contract.max_borrowable(this.market.controller, _userCollateral, _leverageCollateral, N, _pAvg);
+        const contract = this.llamalend.contracts[this.getLeverageZapAddress()].multicallContract;
+        return contract.max_borrowable(...this._zapMaxBorrowableArgs(_userCollateral, _leverageCollateral, N, _pAvg));
     }
 
-    // ============ CREATE LOAN METHODS ============
-
-    public async userLoanExists(address = ""): Promise<boolean> {
-        address = _getAddress.call(this.llamalend, address);
-        return await this.llamalend.contracts[this.market.controller].contract.loan_exists(address, this.llamalend.constantOptions);
+    private async _calcDebtN1(_collateral: bigint, _debt: bigint, N: number, user?: string): Promise<bigint> {
+        const contract = this.llamalend.contracts[this.market.controller].contract;
+        return await contract.calculate_debt_n1(...this._calcN1Args(_collateral, _debt, N, user), this.llamalend.constantOptions);
     }
 
-    public hasLeverage = (): boolean => {
-        return this._getLeverageZapAddress() !== this.llamalend.constants.ZERO_ADDRESS && this.market.isDeleverageSupported
+    protected async _createLoanContractCall(
+        _userCollateral: bigint, _debt: bigint, _minRecv: bigint, range: number, router: string, exchangeCalldata: string, estimateGas: boolean
+    ): Promise<string | TGas> {
+        const args = [await this._getControllerId(), _userCollateral, _debt, range, _minRecv, router, exchangeCalldata];
+        return await this._sendTx(this.getLeverageZapAddress(), "create_loan", args, estimateGas);
+    }
+
+    protected async _borrowMoreContractCall(
+        _userCollateral: bigint, _debt: bigint, _minRecv: bigint, router: string, exchangeCalldata: string, estimateGas: boolean
+    ): Promise<string | TGas> {
+        const args = [await this._getControllerId(), _userCollateral, _debt, _minRecv, router, exchangeCalldata];
+        return await this._sendTx(this.getLeverageZapAddress(), "borrow_more", args, estimateGas);
+    }
+
+    protected async _repayContractCall(
+        _collateralToSpend: bigint, _minRecv: bigint, router: string, exchangeCalldata: string, estimateGas: boolean
+    ): Promise<string | TGas> {
+        const _walletDebt = BigInt(0);
+        const args = [
+            await this._getControllerId(), _walletDebt, _collateralToSpend, _minRecv, router, exchangeCalldata, MAX_ACTIVE_BAND, ...this._repayExtraArgs(),
+        ];
+        return await this._sendTx(this.getLeverageZapAddress(), "repay", args, estimateGas);
+    }
+
+    protected async _sendTx(contractAddress: string, method: string, args: unknown[], estimateGas: boolean): Promise<string | TGas> {
+        const contract = this.llamalend.contracts[contractAddress].contract;
+        const gas = await contract[method].estimateGas(...args, { ...this.llamalend.constantOptions });
+        if (estimateGas) return smartNumber(gas);
+
+        await this.llamalend.updateFeeData();
+        const gasLimit = _mulBy1_3(DIGas(gas));
+        return (await contract[method](...args, { ...this.llamalend.options, gasLimit })).hash;
     }
 
     public _checkLeverageZap(): void {
@@ -82,9 +132,7 @@ export class MintLeverageZapV2Module {
     }
 
     public async _get_k_effective_BN(N: number): Promise<BigNumber> {
-        // d_k_effective: uint256 = (1 - loan_discount) * sqrt((A-1)/A) / N
-        // k_effective = d_k_effective * sum_{0..N-1}(((A-1) / A)**k)
-        const { loan_discount } = await this.market.statsParameters();
+        const { loan_discount } = await this.market.stats.parameters();
         const A = this.market.A;
         const A_BN = BN(A);
         const A_ratio_BN = A_BN.minus(1).div(A_BN);
@@ -99,19 +147,16 @@ export class MintLeverageZapV2Module {
     }
 
     public async maxLeverage(N: number): Promise<string> {
-        // max_leverage = 1 / (k_effective - 1)
         const k_effective_BN = await this._get_k_effective_BN(N);
 
         return BN(1).div(BN(1).minus(k_effective_BN)).toString()
     }
 
     public async maxEquityLeverage(N: number): Promise<string> {
-        // equity leverage = collateral / (collateral - debt), swap priced at the oracle, with the
-        // same 3% max-debt cut, using the controller's max_p_base (so it depends on market state).
         const [k_effective_BN, oraclePrice, basePrice] = await Promise.all([
             this._get_k_effective_BN(N),
-            this.market.oraclePrice(),
-            this.market.basePrice(),
+            this.market.prices.oraclePrice(),
+            this.market.prices.basePrice(),
         ]);
         const _activeBand = await this.llamalend.contracts[this.market.address].contract.active_band_with_skip(this.llamalend.constantOptions) as bigint;
 
@@ -136,13 +181,12 @@ export class MintLeverageZapV2Module {
             maxLeverage: string,
             avgPrice: string,
         }> {
-        // max_borrowable = userCollateral / (1 / (k_effective * max_p_base) - 1 / p_avg)
         this._checkLeverageZap();
-        if (range > 0) this.market._checkRange(range);
+        if (range > 0) this.market.prices.checkRange(range);
         const _userCollateral = parseUnits(userCollateral, this.market.coinDecimals[1]);
 
-        const oraclePriceBand = await this.market.oraclePriceBand();
-        let pAvgBN = BN(await this.market.calcTickPrice(oraclePriceBand)); // upper tick of oracle price band
+        const oraclePriceBand = await this.market.prices.oraclePriceBand();
+        let pAvgBN = BN(await this.market.prices.calcTickPrice(oraclePriceBand));
         let maxBorrowablePrevBN = BN(0);
         let maxBorrowableBN = BN(0);
         let _userEffectiveCollateral = BigInt(0);
@@ -201,8 +245,8 @@ export class MintLeverageZapV2Module {
         this._checkLeverageZap();
         const _userCollateral = parseUnits(userCollateral, this.market.coinDecimals[1]);
 
-        const oraclePriceBand = await this.market.oraclePriceBand();
-        const pAvgApproxBN = BN(await this.market.calcTickPrice(oraclePriceBand)); // upper tick of oracle price band
+        const oraclePriceBand = await this.market.prices.oraclePriceBand();
+        const pAvgApproxBN = BN(await this.market.prices.calcTickPrice(oraclePriceBand));
         let pAvgBN: BigNumber | null = null;
         const arrLength = this.market.maxBands - this.market.minBands + 1;
         let maxLeverageCollateralBN: BigNumber[] = new Array(arrLength).fill(BN(0));
@@ -271,7 +315,7 @@ export class MintLeverageZapV2Module {
     },
     {
         promise: true,
-        maxAge: 60 * 1000, // 1m
+        maxAge: 60 * 1000,
     });
 
     private _leverageExpectedCollateral = async (userCollateral: TAmount, debt: TAmount, quote: IQuote, user?: string):
@@ -284,7 +328,7 @@ export class MintLeverageZapV2Module {
         const _collateralFromUserBorrowed = BigInt(0);
         let _stateCollateral = BigInt(0);
         if (user) {
-            const { _collateral, _stablecoin: _borrowed } = await this.market._userState(user);
+            const { _collateral, _stablecoin: _borrowed } = await this.market.userPosition.userStateBigInt(user);
             if (_borrowed > BigInt(0)) throw Error(`User ${user} is already in liquidation mode`);
             _stateCollateral = _collateral;
         }
@@ -326,7 +370,7 @@ export class MintLeverageZapV2Module {
 
         const [_n2, _n1] = await this._leverageBands(userCollateral, debt, range, quote);
 
-        const prices = await this.market._getPrices(_n2, _n1);
+        const prices = await this.market.prices.getPrices(_n2, _n1);
         const health = await this._leverageHealth(userCollateral, debt, range, quote, healthIsFull);
 
         return {
@@ -352,21 +396,21 @@ export class MintLeverageZapV2Module {
     }
 
     private _leverageCalcN1 = memoize(async (userCollateral: TAmount, debt: TAmount, range: number, quote: IQuote, user?: string): Promise<bigint> => {
-        if (range > 0) this.market._checkRange(range);
+        if (range > 0) this.market.prices.checkRange(range);
         let _stateDebt = BigInt(0);
         if (user) {
-            const { _debt, _stablecoin: _borrowed } = await this.market._userState(user);
+            const { _debt, _stablecoin: _borrowed } = await this.market.userPosition.userStateBigInt(user);
             if (_borrowed > BigInt(0)) throw Error(`User ${user} is already in liquidation mode`);
             _stateDebt = _debt;
-            if (range < 0) range = await this.market.userRange(user);
+            if (range < 0) range = await this.market.userPosition.userRange(user);
         }
         const { _futureStateCollateral } = await this._leverageExpectedCollateral(userCollateral, debt, quote, user);
         const _debt = _stateDebt + parseUnits(debt, this.market.coinDecimals[0]);
-        return await this.llamalend.contracts[this.market.controller].contract.calculate_debt_n1(_futureStateCollateral, _debt, range, this.llamalend.constantOptions);
+        return await this._calcDebtN1(_futureStateCollateral, _debt, range, user);
     },
     {
         promise: true,
-        maxAge: 60 * 1000, // 1m
+        maxAge: 60 * 1000,
     });
 
     private _leverageCalcN1AllRanges = memoize(async (userCollateral: TAmount, debt: TAmount, maxN: number, quote: IQuote): Promise<bigint[]> => {
@@ -374,19 +418,19 @@ export class MintLeverageZapV2Module {
         const _debt = parseUnits(debt, this.market.coinDecimals[0]);
         const calls = [];
         for (let N = this.market.minBands; N <= maxN; N++) {
-            calls.push(this.llamalend.contracts[this.market.controller].multicallContract.calculate_debt_n1(_futureStateCollateral, _debt, N));
+            calls.push(this.llamalend.contracts[this.market.controller].multicallContract.calculate_debt_n1(...this._calcN1Args(_futureStateCollateral, _debt, N)));
         }
         return await this.llamalend.multicallProvider.all(calls) as bigint[];
     },
     {
         promise: true,
-        maxAge: 60 * 1000, // 1m
+        maxAge: 60 * 1000,
     });
 
     private async _leverageBands(userCollateral: TAmount, debt: TAmount, range: number, quote: IQuote, user?: string): Promise<[bigint, bigint]> {
         const _n1 = await this._leverageCalcN1(userCollateral, debt, range, quote, user);
         if (range < 0) {
-            range = await this.market.userRange(user);
+            range = await this.market.userPosition.userRange(user);
         }
         const _n2 = _n1 + BigInt(range - 1);
 
@@ -442,7 +486,7 @@ export class MintLeverageZapV2Module {
         const prices: { [index: number]: [string, string] | null } = {};
         for (let N = this.market.minBands; N <= this.market.maxBands; N++) {
             if (_bands[N]) {
-                prices[N] = await this.market._calcPrices(..._bands[N]);
+                prices[N] = await this.market.prices.calcPrices(..._bands[N]);
             } else {
                 prices[N] = null
             }
@@ -457,20 +501,19 @@ export class MintLeverageZapV2Module {
         range: number,
         quote: IQuote,
         full: boolean,
-        user = this.llamalend.constants.ZERO_ADDRESS
+        user?: string
     ): Promise<string> {
-        if (range > 0) this.market._checkRange(range);
+        if (range > 0) this.market.prices.checkRange(range);
         const { _totalCollateral } = await this._leverageExpectedCollateral(userCollateral, dDebt, quote, user);
-        const { _stablecoin: _borrowed } = await this.market._userState(user);
-        if (_borrowed > BigInt(0)) throw Error(`User ${user} is already in liquidation mode`);
-        if (range < 0) range = await this.market.userRange(user);
+        if (range < 0) range = await this.market.userPosition.userRange(user);
         const _dDebt = parseUnits(dDebt, this.market.coinDecimals[0]);
+        const _health = await this._calcBorrowHealth(_totalCollateral, _dDebt, range, full, user);
 
-        const contract = this.llamalend.contracts[this.market.controller].contract;
-        let _health = await contract.health_calculator(user, _totalCollateral, _dDebt, full, range, this.llamalend.constantOptions) as bigint;
-        _health = _health * BigInt(100);
+        return formatUnits(_health * BigInt(100));
+    }
 
-        return formatUnits(_health);
+    protected _collateralSpender(): string {
+        return this.getLeverageZapAddress();
     }
 
     public async leverageCreateLoanIsApproved({ userCollateral }: {
@@ -478,7 +521,7 @@ export class MintLeverageZapV2Module {
     }): Promise<boolean> {
         this._checkLeverageZap();
         return await hasAllowance.call(this.llamalend,
-            [this.market.coinAddresses[1]], [userCollateral], this.llamalend.signerAddress, this.market.controller);
+            [this.market.coinAddresses[1]], [userCollateral], this.llamalend.signerAddress, this._collateralSpender());
     }
 
     public async leverageCreateLoanApproveEstimateGas ({ userCollateral, isMax = false }: {
@@ -487,7 +530,7 @@ export class MintLeverageZapV2Module {
     }): Promise<TGas> {
         this._checkLeverageZap();
         return await ensureAllowanceEstimateGas.call(this.llamalend,
-            [this.market.coinAddresses[1]], [userCollateral], this.market.controller, isMax);
+            [this.market.coinAddresses[1]], [userCollateral], this._collateralSpender(), isMax);
     }
 
     public async leverageCreateLoanApprove({ userCollateral, isMax = false }: {
@@ -496,19 +539,25 @@ export class MintLeverageZapV2Module {
     }): Promise<string[]> {
         this._checkLeverageZap();
         return await ensureAllowance.call(this.llamalend,
-            [this.market.coinAddresses[1]], [userCollateral], this.market.controller, isMax);
+            [this.market.coinAddresses[1]], [userCollateral], this._collateralSpender(), isMax);
     }
 
-    public async leverageIsControllerApproved(): Promise<boolean> {
-        return true;
+    public async leverageIsControllerApproved(address = ""): Promise<boolean> {
+        this._checkLeverageZap();
+        const owner = _getAddress.call(this.llamalend, address);
+        return await this.llamalend.contracts[this.market.controller].contract.approval(
+            owner, this.getLeverageZapAddress(), this.llamalend.constantOptions
+        ) as boolean;
     }
 
     public async leverageSetControllerApproval(): Promise<string[]> {
-        return [];
+        if (await this.leverageIsControllerApproved()) return [];
+        return [await this._sendTx(this.market.controller, "approve", [this.getLeverageZapAddress(), true], false) as string];
     }
 
     public async leverageSetControllerApprovalEstimateGas(): Promise<TGas> {
-        return 0;
+        if (await this.leverageIsControllerApproved()) return 0;
+        return await this._sendTx(this.market.controller, "approve", [this.getLeverageZapAddress(), true], true) as TGas;
     }
 
     private async _leverageCreateLoan(
@@ -520,49 +569,14 @@ export class MintLeverageZapV2Module {
         calldata: string,
         estimateGas: boolean
     ): Promise<string | TGas>  {
-        if (await this.userLoanExists()) throw Error("Loan already created");
-        this.market._checkRange(range);
+        if (await this.market.userPosition.userLoanExists()) throw Error("Loan already created");
+        this.market.prices.checkRange(range);
 
         const _userCollateral = parseUnits(userCollateral, this.market.coinDecimals[1]);
         const _debt = parseUnits(debt, this.market.coinDecimals[0]);
         const _minRecv = parseUnits(minRecv, this.market.coinDecimals[1]);
 
         return await this._createLoanContractCall(_userCollateral, _debt, _minRecv, range, router, calldata, estimateGas);
-    }
-
-    protected async _createLoanContractCall(
-        _userCollateral: bigint,
-        _debt: bigint,
-        _minRecv: bigint,
-        range: number,
-        router: string,
-        exchangeCalldata: string,
-        estimateGas: boolean
-    ): Promise<string | TGas> {
-        const zapCalldata = buildCalldataForLeverageZapV2({ controllerId: await this._getControllerId(), _minRecv, router, exchangeCalldata });
-        const contract = this.llamalend.contracts[this.market.controller].contract;
-        const gas = await contract.create_loan_extended.estimateGas(
-            _userCollateral,
-            _debt,
-            range,
-            this._getLeverageZapAddress(),
-            [],
-            zapCalldata,
-            { ...this.llamalend.constantOptions }
-        );
-        if (estimateGas) return smartNumber(gas);
-
-        await this.llamalend.updateFeeData();
-        const gasLimit = _mulBy1_3(DIGas(gas));
-        return (await contract.create_loan_extended(
-            _userCollateral,
-            _debt,
-            range,
-            this._getLeverageZapAddress(),
-            [],
-            zapCalldata,
-            { ...this.llamalend.options, gasLimit }
-        )).hash
     }
 
     public async leverageCreateLoanEstimateGas({ userCollateral, debt, range, minRecv, router, calldata }: {
@@ -592,15 +606,6 @@ export class MintLeverageZapV2Module {
         return await this._leverageCreateLoan(userCollateral, debt, range, minRecv, router, calldata, false) as string;
     }
 
-    // ---------------- LEVERAGE BORROW MORE ----------------
-
-    private async _getMaxAdditionalBorrowable(_stateCollateral: bigint, _dCollateral: bigint, N: number, _stateDebt: bigint): Promise<bigint> {
-        const result = await this.llamalend.contracts[this.market.controller].contract.max_borrowable(
-            _stateCollateral + _dCollateral, N, _stateDebt, this.llamalend.constantOptions
-        );
-        return result - _stateDebt;
-    }
-
     public async leverageBorrowMoreMaxRecv({ userCollateral, getExpected, address = "" }: {
         userCollateral: TAmount,
         getExpected: GetExpectedFn,
@@ -613,19 +618,17 @@ export class MintLeverageZapV2Module {
             collateralFromMaxDebt: string,
             avgPrice: string,
         }> {
-        // max_borrowable = userCollateral / (1 / (k_effective * max_p_base) - 1 / p_avg)
         this._checkLeverageZap();
         address = _getAddress.call(this.llamalend, address);
-        const { _collateral: _stateCollateral, _stablecoin: _stateBorrowed, _debt: _stateDebt } = await this.market._userState(address);
-        const N = await this.market.userRange(address);
+        const { _collateral: _stateCollateral, _stablecoin: _stateBorrowed, _debt: _stateDebt, _N } = await this.market.userPosition.userStateBigInt(address);
         if (_stateBorrowed > BigInt(0)) throw Error(`User ${address} is already in liquidation mode`);
         const _userCollateral = parseUnits(userCollateral, this.market.coinDecimals[1]);
-        const _borrowedFromStateCollateral = await this._getMaxAdditionalBorrowable(_stateCollateral, BigInt(0), N, _stateDebt);
+        const _borrowedFromStateCollateral = await this._maxAdditionalBorrowable(_stateCollateral, BigInt(0), _N, _stateDebt, address);
         const _userBorrowed = _borrowedFromStateCollateral;
         const userBorrowed = formatUnits(_userBorrowed, this.market.coinDecimals[0]);
 
-        const oraclePriceBand = await this.market.oraclePriceBand();
-        let pAvgBN = BN(await this.market.calcTickPrice(oraclePriceBand)); // upper tick of oracle price band
+        const oraclePriceBand = await this.market.prices.oraclePriceBand();
+        let pAvgBN = BN(await this.market.prices.calcTickPrice(oraclePriceBand));
         let maxBorrowablePrevBN = BN(0);
         let maxBorrowableBN = BN(0);
         let _userEffectiveCollateral = BigInt(0);
@@ -634,7 +637,7 @@ export class MintLeverageZapV2Module {
         for (let i = 0; i < 5; i++) {
             maxBorrowablePrevBN = maxBorrowableBN;
             _userEffectiveCollateral = _userCollateral + fromBN(BN(userBorrowed).div(pAvgBN), this.market.coinDecimals[1]);
-            let _maxBorrowable = await this._zapMaxBorrowableCall(_userEffectiveCollateral, _maxLeverageCollateral, N, fromBN(pAvgBN));
+            let _maxBorrowable = await this._zapMaxBorrowableCall(_userEffectiveCollateral, _maxLeverageCollateral, _N, fromBN(pAvgBN));
             _maxBorrowable = _applyLeverageDebtCut(_maxBorrowable);
             if (_maxBorrowable === BigInt(0)) break;
             maxBorrowableBN = toBN(_maxBorrowable, this.market.coinDecimals[0]);
@@ -644,7 +647,6 @@ export class MintLeverageZapV2Module {
                 break;
             }
 
-            // additionalCollateral = (userBorrowed / p) + leverageCollateral
             const [fromToken, toToken] = this.market.coinAddresses;
             const quote = await getExpected(fromToken, toToken, _maxBorrowable + _userBorrowed, this.market.address);
             if (quote === null) break;
@@ -656,7 +658,7 @@ export class MintLeverageZapV2Module {
 
         if (maxBorrowableBN.eq(0)) _userEffectiveCollateral = BigInt(0);
         const _maxTotalCollateral = _userEffectiveCollateral + _maxLeverageCollateral
-        let _maxBorrowable = await this._getMaxAdditionalBorrowable(_stateCollateral, _maxTotalCollateral, N, _stateDebt);
+        let _maxBorrowable = await this._maxAdditionalBorrowable(_stateCollateral, _maxTotalCollateral, _N, _stateDebt, address);
         _maxBorrowable = _applyLeverageDebtCut(_maxBorrowable);
 
         return {
@@ -701,7 +703,7 @@ export class MintLeverageZapV2Module {
 
         const [_n2, _n1] = await this._leverageBands(userCollateral, debt, -1, quote, address);
 
-        const prices = await this.market._getPrices(_n2, _n1);
+        const prices = await this.market.prices.getPrices(_n2, _n1);
         const health = await this._leverageHealth(userCollateral, debt, -1, quote, healthIsFull, address);
 
         return {
@@ -720,45 +722,12 @@ export class MintLeverageZapV2Module {
         calldata: string,
         estimateGas: boolean
     ): Promise<string | TGas>  {
-        if (!(await this.userLoanExists())) throw Error("Loan does not exist");
+        if (!(await this.market.userPosition.userLoanExists())) throw Error("Loan does not exist");
         const _userCollateral = parseUnits(userCollateral, this.market.coinDecimals[1]);
         const _debt = parseUnits(debt, this.market.coinDecimals[0]);
         const _minRecv = parseUnits(minRecv, this.market.coinDecimals[1]);
 
         return await this._borrowMoreContractCall(_userCollateral, _debt, _minRecv, router, calldata, estimateGas);
-    }
-
-    protected async _borrowMoreContractCall(
-        _userCollateral: bigint,
-        _debt: bigint,
-        _minRecv: bigint,
-        router: string,
-        exchangeCalldata: string,
-        estimateGas: boolean
-    ): Promise<string | TGas> {
-        const zapCalldata = buildCalldataForLeverageZapV2({ controllerId: await this._getControllerId(), _minRecv, router, exchangeCalldata });
-        const contract = this.llamalend.contracts[this.market.controller].contract;
-        const gas = await contract.borrow_more_extended.estimateGas(
-            _userCollateral,
-            _debt,
-            this._getLeverageZapAddress(),
-            [],
-            zapCalldata,
-            { ...this.llamalend.constantOptions }
-        );
-        if (estimateGas) return smartNumber(gas);
-
-        await this.llamalend.updateFeeData();
-        const gasLimit = _mulBy1_3(DIGas(gas));
-
-        return (await contract.borrow_more_extended(
-            _userCollateral,
-            _debt,
-            this._getLeverageZapAddress(),
-            [],
-            zapCalldata,
-            { ...this.llamalend.options, gasLimit }
-        )).hash
     }
 
     public async leverageBorrowMoreIsApproved({ userCollateral }: {
@@ -808,7 +777,7 @@ export class MintLeverageZapV2Module {
         address = _getAddress.call(this.llamalend, address);
         this._checkLeverageZap();
 
-        const { stateCollateral, totalDepositFromUser } = await this.market._getCurrentLeverageParams(address);
+        const { stateCollateral, totalDepositFromUser } = await this.market.userPosition.getCurrentLeverageParams(address);
 
         const expected = await this.leverageBorrowMoreExpectedCollateral({
             userCollateral,
@@ -822,8 +791,6 @@ export class MintLeverageZapV2Module {
 
         return futureCollateralState.div(futureTotalDepositFromUserPrecise).toString();
     }
-
-    // ---------------- LEVERAGE REPAY ----------------
 
     private _leverageRepayExpectedBorrowed = (stateCollateral: TAmount, userCollateral: TAmount, quote: IQuote):
         { _totalBorrowed: bigint, _borrowedFromStateCollateral: bigint, _borrowedFromUserCollateral: bigint, avgPrice: string } => {
@@ -871,7 +838,7 @@ export class MintLeverageZapV2Module {
     }): Promise<boolean> {
         this._checkLeverageZap();
         address = _getAddress.call(this.llamalend, address);
-        const { _stablecoin: _stateBorrowed, _debt } = await this.market._userState(address);
+        const { _stablecoin: _stateBorrowed, _debt } = await this.market.userPosition.userStateBigInt(address);
         const { _totalBorrowed } = this._leverageRepayExpectedBorrowed(stateCollateral, userCollateral, quote);
 
         return _stateBorrowed + _totalBorrowed > _debt;
@@ -883,18 +850,11 @@ export class MintLeverageZapV2Module {
         quote: IQuote,
         address?: string
     }): Promise<boolean> {
-        // 0. const { collateral, stablecoin, debt } = await this.userState(address);
-        // 1. maxCollateral for deleverage is collateral from line above.
-        // 2. If user is underwater (stablecoin > 0), only full repayment is available:
-        //    await this.deleverageRepayStablecoins(deleverageCollateral) + stablecoin > debt
         this._checkLeverageZap();
         address = _getAddress.call(this.llamalend, address);
-        const { collateral, stablecoin: borrowed, debt } = await this.market.userState(address);
-        // Loan does not exist
+        const { collateral, stablecoin: borrowed, debt } = await this.market.userPosition.userState(address);
         if (BN(debt).eq(0)) return false;
-        // Can't spend more than user has
         if (BN(stateCollateral).gt(collateral)) return false;
-        // Only full repayment and closing the position is available if user is underwater+
         if (BN(borrowed).gt(0)) return await this.leverageRepayIsFull({ stateCollateral, userCollateral, quote, address });
 
         return true;
@@ -911,7 +871,7 @@ export class MintLeverageZapV2Module {
         address = _getAddress.call(this.llamalend, address);
 
         const [_n2, _n1] = await this._leverageRepayBands(stateCollateral, userCollateral, quote, address);
-        const prices = await this.market._getPrices(_n2, _n1);
+        const prices = await this.market.prices.getPrices(_n2, _n1);
         const health = await this._leverageRepayHealth(stateCollateral, userCollateral, quote, healthIsFull, address);
 
         const _stateCollateral = parseUnits(stateCollateral, this.market.coinDecimals[1]);
@@ -931,8 +891,8 @@ export class MintLeverageZapV2Module {
         if (!(await this.leverageRepayIsAvailable({ stateCollateral, userCollateral, quote, address }))) return [parseUnits(0, 0), parseUnits(0, 0)];
 
         const _stateRepayCollateral = parseUnits(stateCollateral, this.market.coinDecimals[1]);
-        const { _collateral: _stateCollateral, _debt: _stateDebt } = await this.market._userState(address);
-        const N = await this.market.userRange(address);
+        const { _collateral: _stateCollateral, _debt: _stateDebt } = await this.market.userPosition.userStateBigInt(address);
+        const N = await this.market.userPosition.userRange(address);
         if (_stateDebt == BigInt(0)) throw Error(`Loan for ${address} does not exist`);
         if (_stateCollateral < _stateRepayCollateral) throw Error(`Can't use more collateral than user's position has (${_stateRepayCollateral}) > ${_stateCollateral})`);
 
@@ -940,7 +900,7 @@ export class MintLeverageZapV2Module {
         let _n2 = parseUnits(0, 0);
         const { _totalBorrowed: _repayExpected } = this._leverageRepayExpectedBorrowed(stateCollateral, userCollateral, quote);
         try {
-            _n1 = await this.llamalend.contracts[this.market.controller].contract.calculate_debt_n1(_stateCollateral - _stateRepayCollateral, _stateDebt - _repayExpected, N);
+            _n1 = await this._calcDebtN1(_stateCollateral - _stateRepayCollateral, _stateDebt - _repayExpected, N, address);
             _n2 = _n1 + BigInt(N - 1);
             return [_n2, _n1];
         } catch {
@@ -949,65 +909,40 @@ export class MintLeverageZapV2Module {
     },
     {
         promise: true,
-        maxAge: 5 * 60 * 1000, // 5m
+        maxAge: 5 * 60 * 1000,
     });
 
     private async _leverageRepayHealth(stateCollateral: TAmount, userCollateral: TAmount, quote: IQuote, full = true, address = ""): Promise<string> {
         this._checkLeverageZap();
         address = _getAddress.call(this.llamalend, address);
-        const { _stablecoin: _stateBorrowed, _debt } = await this.market._userState(address);
-        const N = await this.market.userRange(address);
+        const { _stablecoin: _stateBorrowed, _debt } = await this.market.userPosition.userStateBigInt(address);
+        const N = await this.market.userPosition.userRange(address);
         if (_stateBorrowed > BigInt(0)) return "0.0";
         if (!(await this.leverageRepayIsAvailable({ stateCollateral, userCollateral, quote, address }))) return "0.0";
 
         const { _totalBorrowed } = this._leverageRepayExpectedBorrowed(stateCollateral, userCollateral, quote);
-        const _dCollateral = parseUnits(stateCollateral, this.market.coinDecimals[1]) * BigInt(-1);
-        const _dDebt = _totalBorrowed * BigInt(-1);
+        if (_debt <= _totalBorrowed) return "0.0";
+        const _health = await this._calcRepayHealth(parseUnits(stateCollateral, this.market.coinDecimals[1]), _totalBorrowed, N, full, address);
 
-        if (_debt + _dDebt <= BigInt(0)) return "0.0";
-        const contract = this.llamalend.contracts[this.market.controller].contract;
-        let _health = await contract.health_calculator(address, _dCollateral, _dDebt, full, N, this.llamalend.constantOptions) as bigint;
-        _health = _health * BigInt(100);
-
-        return this.llamalend.formatUnits(_health);
+        return formatUnits(_health * BigInt(100));
     }
 
-    public async leverageRepayIsApproved({ userCollateral }: {
-        userCollateral: TAmount
-    }): Promise<boolean> {
+    public leverageRepayIsApproved(params: { userCollateral: TAmount }): Promise<boolean>;
+    public async leverageRepayIsApproved(): Promise<boolean> {
         this._checkLeverageZap();
-        return await hasAllowance.call(this.llamalend,
-            [this.market.coinAddresses[1]],
-            [userCollateral],
-            this.llamalend.signerAddress,
-            this._getLeverageZapAddress()
-        );
+        return true;
     }
 
-    public async leverageRepayApproveEstimateGas ({ userCollateral, isMax = false }: {
-        userCollateral: TAmount,
-        isMax?: boolean,
-    }): Promise<TGas> {
+    public leverageRepayApproveEstimateGas(params: { userCollateral: TAmount, isMax?: boolean }): Promise<TGas>;
+    public async leverageRepayApproveEstimateGas(): Promise<TGas> {
         this._checkLeverageZap();
-        return await ensureAllowanceEstimateGas.call(this.llamalend,
-            [this.market.coinAddresses[1]],
-            [userCollateral],
-            this._getLeverageZapAddress(),
-            isMax
-        );
+        return 0;
     }
 
-    public async leverageRepayApprove({ userCollateral, isMax = false }: {
-        userCollateral: TAmount,
-        isMax?: boolean,
-    }): Promise<string[]> {
+    public leverageRepayApprove(params: { userCollateral: TAmount, isMax?: boolean }): Promise<string[]>;
+    public async leverageRepayApprove(): Promise<string[]> {
         this._checkLeverageZap();
-        return await ensureAllowance.call(this.llamalend,
-            [this.market.coinAddresses[1]],
-            [userCollateral],
-            this._getLeverageZapAddress(),
-            isMax
-        );
+        return [];
     }
 
     private async _leverageRepay(
@@ -1018,42 +953,14 @@ export class MintLeverageZapV2Module {
         calldata: string,
         estimateGas: boolean
     ): Promise<string | TGas>  {
-        if (!(await this.userLoanExists())) throw Error("Loan does not exist");
+        if (!(await this.market.userPosition.userLoanExists())) throw Error("Loan does not exist");
         const _stateCollateral = parseUnits(stateCollateral, this.market.coinDecimals[1]);
         const _userCollateral = parseUnits(userCollateral, this.market.coinDecimals[1]);
         const _minRecv = parseUnits(minRecv, this.market.coinDecimals[0]);
 
         const exchangeCalldata = _stateCollateral + _userCollateral > BigInt(0) ? calldata : "0x";
 
-        return await this._repayContractCall(_stateCollateral, _userCollateral, _minRecv, router, exchangeCalldata, estimateGas);
-    }
-
-    protected async _repayContractCall(
-        _stateCollateral: bigint,
-        _userCollateral: bigint,
-        _minRecv: bigint,
-        router: string,
-        exchangeCalldata: string,
-        estimateGas: boolean
-    ): Promise<string | TGas> {
-        const zapCalldata = buildCalldataForLeverageZapV2({ controllerId: await this._getControllerId(), _minRecv, router, exchangeCalldata });
-        const contract = this.llamalend.contracts[this.market.controller].contract;
-        const gas = await contract.repay_extended.estimateGas(
-            this._getLeverageZapAddress(),
-            [],
-            zapCalldata
-        );
-        if (estimateGas) return smartNumber(gas);
-
-        await this.llamalend.updateFeeData();
-        const gasLimit = _mulBy1_3(DIGas(gas));
-
-        return (await contract.repay_extended(
-            this._getLeverageZapAddress(),
-            [],
-            zapCalldata,
-            { ...this.llamalend.options, gasLimit }
-        )).hash
+        return await this._repayContractCall(_stateCollateral, _minRecv, router, exchangeCalldata, estimateGas);
     }
 
     public async leverageRepayEstimateGas({ stateCollateral, userCollateral, minRecv, router, calldata }: {
@@ -1089,7 +996,7 @@ export class MintLeverageZapV2Module {
         address = _getAddress.call(this.llamalend, address);
         this._checkLeverageZap();
 
-        const { stateCollateral: currentStateCollateral, totalDepositFromUser } = await this.market._getCurrentLeverageParams(address);
+        const { stateCollateral: currentStateCollateral, totalDepositFromUser } = await this.market.userPosition.getCurrentLeverageParams(address);
 
         const futureCollateralState = BN(currentStateCollateral).minus(stateCollateral);
         const futureTotalDepositFromUserPrecise = BN(totalDepositFromUser).plus(userCollateral);

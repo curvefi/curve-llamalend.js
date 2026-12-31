@@ -24,16 +24,11 @@ import LeverageZapABI from './constants/abis/LeverageZap.json' with {type: 'json
 import gasOracleABI from './constants/abis/gas_oracle_optimism.json' with {type: 'json'};
 import gasOracleBlobABI from './constants/abis/gas_oracle_optimism_blob.json' with {type: 'json'};
 // crvUSD ABIs
-import llammaABI from "./constants/abis/crvUSD/llamma.json" with {type: 'json'};
-import controllerABI from "./constants/abis/crvUSD/controller.json" with {type: 'json'};
 import PegKeeper from "./constants/abis/crvUSD/PegKeeper.json" with {type: 'json'};
 import FactoryABI from "./constants/abis/crvUSD/Factory.json" with {type: 'json'};
-import HealthCalculatorZapABI from "./constants/abis/crvUSD/HealthCalculatorZap.json" with {type: 'json'};
-import LeverageZapCrvUSDABI from "./constants/abis/crvUSD/LeverageZap.json" with {type: 'json'};
 import TransientLeverageZapLendABI from "./constants/abis/leverageZapV2.json" with {type: 'json'};
 import TransientLeverageZapLlv1ABI from "./constants/abis/leverageZapV2Llv1.json" with {type: 'json'};
 import TransientLeverageZapMintABI from "./constants/abis/leverageZapV2MintTransient.json" with {type: 'json'};
-import DeleverageZapABI from "./constants/abis/crvUSD/DeleverageZap.json" with {type: 'json'};
 
 import {
     ALIASES_ETHEREUM,
@@ -50,7 +45,7 @@ import {
     COINS_SONIC,
 } from "./constants/coins.js";
 import {LLAMMAS} from "./constants/llammas.js";
-import {resolveMonetaryPolicyAbi} from "./mintMarkets/monetaryPolicyAbi.js";
+import {resolveMintControllerAbi, setupMintMarketContracts} from "./mintMarkets/setupContracts.js";
 import {L2Networks} from "./constants/L2Networks.js";
 import {createCall, handleMultiCallResponse} from "./utils.js";
 import {_getMarketsData, _getCrvUsdMarketsData} from "./external-api.js";
@@ -123,7 +118,7 @@ class Llamalend implements ILlamalend {
     signerAddress: string;
     chainId: IChainId;
     contracts: { [index: string]: ICurveContract };
-    mintMarkets: { [addres: string]: MintMarketTemplate };
+    mintMarkets: { [address: string]: MintMarketTemplate<'v1'> | MintMarketTemplate<'v2'> };
     lendMarkets: { [address: string]: LendMarketTemplate<'v1'> | LendMarketTemplate<'v2'> };
     feeData: { gasPrice?: number, maxFeePerGas?: number, maxPriorityFeePerGas?: number };
     constantOptions: { gasLimit: number };
@@ -141,6 +136,7 @@ class Llamalend implements ILlamalend {
         ZERO_ADDRESS: string,
         EXCLUDED_PROTOCOLS_1INCH: string,
         LLAMMAS: IDict<ILlamma>,
+        LLAMMAS_V2: IDict<ILlamma>,
         FACTORY: string,
         PEG_KEEPERS: string[],
         WETH: string,
@@ -166,6 +162,7 @@ class Llamalend implements ILlamalend {
             ONE_WAY_MARKETS: {},
             ONE_WAY_MARKETS_V2: {},
             LLAMMAS: {},
+            LLAMMAS_V2: {},
             COINS: {},
             DECIMALS: {},
             NETWORK_NAME: 'ethereum',
@@ -204,6 +201,7 @@ class Llamalend implements ILlamalend {
             ONE_WAY_MARKETS_V2: {},
             MINT_MARKET_IDS: Object.fromEntries(Object.entries(LLAMMAS).map(([id, data]) => [data.controller_address, id])),
             LLAMMAS: {...LLAMMAS},
+            LLAMMAS_V2: {},
             COINS: {},
             DECIMALS: {},
             NETWORK_NAME: 'ethereum',
@@ -311,6 +309,7 @@ class Llamalend implements ILlamalend {
         if (this.constants.ALIASES['leverage_zap_v2_mint_transient'] && this.constants.ALIASES['leverage_zap_v2_mint_transient'] !== this.constants.ZERO_ADDRESS) {
             this.setContract(this.constants.ALIASES['leverage_zap_v2_mint_transient'], TransientLeverageZapMintABI);
         }
+        this.setContract(this.constants.ALIASES['leverage_zap_v2_mint_v2'], TransientLeverageZapLendABI);
 
         if (this.chainId === 1) {
             this.setContract(this.constants.FACTORY, FactoryABI);
@@ -419,11 +418,6 @@ class Llamalend implements ILlamalend {
         this.setContract(this.constants.COINS.crvusd.toLowerCase(), ERC20ABI);
 
         const llammas = Object.values(LLAMMAS);
-        for (const llamma of llammas) {
-            this.setContract(llamma.amm_address, llammaABI);
-            this.setContract(llamma.controller_address, controllerABI);
-        }
-
         if (useApi) {
             const apiData = await _getCrvUsdMarketsData();
             const monetaryPolicyMap = new Map(
@@ -434,23 +428,14 @@ class Llamalend implements ILlamalend {
                 if (fresh) llamma.monetary_policy_address = fresh;
             }
         } else {
+            for (const llamma of llammas) this.setContract(llamma.controller_address, resolveMintControllerAbi(llamma));
             const monetaryPolicies = (await this.multicallProvider.all(
                 llammas.map((l) => this.contracts[l.controller_address].multicallContract.monetary_policy())
             ) as string[]).map((a) => a.toLowerCase());
             llammas.forEach((llamma, i) => { llamma.monetary_policy_address = monetaryPolicies[i]; });
         }
 
-        for (const llamma of llammas) {
-            this.setContract(llamma.monetary_policy_address, resolveMonetaryPolicyAbi(llamma.monetary_policy_address));
-            if (llamma.collateral_address === "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee") {
-                this.setContract(this.constants.WETH, ERC20ABI);
-            } else {
-                this.setContract(llamma.collateral_address, ERC20ABI);
-            }
-            this.setContract(llamma.leverage_zap, LeverageZapCrvUSDABI);
-            this.setContract(llamma.deleverage_zap, DeleverageZapABI);
-            if (llamma.health_calculator_zap) this.setContract(llamma.health_calculator_zap, HealthCalculatorZapABI);
-        }
+        for (const llamma of llammas) setupMintMarketContracts(this, llamma);
 
         for (const pegKeeper of this.constants.PEG_KEEPERS) {
             this.setContract(pegKeeper, PegKeeper);
@@ -459,7 +444,10 @@ class Llamalend implements ILlamalend {
 
     getLendMarketList = () => Object.keys({...this.constants.ONE_WAY_MARKETS, ...this.constants.ONE_WAY_MARKETS_V2});
 
-    getMintMarketList = () => Object.keys(this.constants.LLAMMAS);
+    getMintMarketList = ({ version }: { version?: 'v1' | 'v2' } = {}): string[] => [
+        ...(version === 'v2' ? [] : Object.keys(this.constants.LLAMMAS)),
+        ...(version === 'v1' ? [] : Object.keys(this.constants.LLAMMAS_V2)),
+    ];
 
     fetchLendMarkets = async ({ useApi = true, version = 'v1' }: { useApi?: boolean, version?: 'v1' | 'v2' } = {}) => {
         if(useApi) {
@@ -469,10 +457,10 @@ class Llamalend implements ILlamalend {
         }
     }
 
-    fetchMintMarkets = async ({ useApi = true }: { useApi?: boolean } = {}): Promise<void> => {
+    fetchMintMarkets = async ({ useApi = true, version = 'v1' }: { useApi?: boolean, version?: 'v1' | 'v2' } = {}): Promise<void> => {
         await Promise.all([
             this._setupMintMarketContracts(useApi),
-            useApi ? fetchMintMarketsByAPI(this) : fetchMintMarketsByBlockchain(this),
+            useApi ? fetchMintMarketsByAPI(this, version) : fetchMintMarketsByBlockchain(this, version),
         ]);
     }
 

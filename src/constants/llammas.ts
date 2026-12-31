@@ -4,6 +4,7 @@ import { lowerCaseLlammasAddresses } from "./utils.js";
 
 export const LLAMMAS: IDict<ILlamma> = lowerCaseLlammasAddresses({
     sfrxeth: {
+        version: 'v1',
         amm_address: '0x136e783846ef68C8Bd00a3369F787dF8d683a696',
         controller_address: '0x8472A9A7632b173c8Cf3a86D3afec50c35548e76',
         monetary_policy_address: '0xc684432FD6322c6D58b6bC5d28B18569aA0AD0A1',
@@ -18,6 +19,7 @@ export const LLAMMAS: IDict<ILlamma> = lowerCaseLlammasAddresses({
         A: 100,
     },
     wsteth: {
+        version: 'v1',
         amm_address: '0x37417b2238aa52d0dd2d6252d989e728e8f706e4',
         controller_address: '0x100daa78fc509db39ef7d04de0c1abd299f4c6ce',
         monetary_policy_address: '0x1E7d3bf98d3f8D8CE193236c3e0eC4b00e32DaaE',
@@ -32,6 +34,7 @@ export const LLAMMAS: IDict<ILlamma> = lowerCaseLlammasAddresses({
         A: 100,
     },
     wbtc: {
+        version: 'v1',
         amm_address: '0xe0438eb3703bf871e31ce639bd351109c88666ea',
         controller_address: '0x4e59541306910ad6dc1dac0ac9dfb29bd9f15c67',
         monetary_policy_address: '0x1E7d3bf98d3f8D8CE193236c3e0eC4b00e32DaaE',
@@ -47,6 +50,7 @@ export const LLAMMAS: IDict<ILlamma> = lowerCaseLlammasAddresses({
         A: 100,
     },
     eth: {
+        version: 'v1',
         amm_address: '0x1681195c176239ac5e72d9aebacf5b2492e0c4ee',
         controller_address: '0xa920de414ea4ab66b97da1bfe9e6eca7d4219635',
         monetary_policy_address: '0x1E7d3bf98d3f8D8CE193236c3e0eC4b00e32DaaE',
@@ -61,6 +65,7 @@ export const LLAMMAS: IDict<ILlamma> = lowerCaseLlammasAddresses({
         A: 100,
     },
     sfrxeth2: {
+        version: 'v1',
         amm_address: '0xfa96ad0a9e64261db86950e2da362f5572c5c6fd',
         controller_address: '0xec0820efafc41d8943ee8de495fc9ba8495b15cf',
         monetary_policy_address: '0x1e7d3bf98d3f8d8ce193236c3e0ec4b00e32daae',
@@ -75,6 +80,7 @@ export const LLAMMAS: IDict<ILlamma> = lowerCaseLlammasAddresses({
         A: 100,
     },
     tbtc: {
+        version: 'v1',
         amm_address: '0xf9bd9da2427a50908c4c6d1599d8e62837c2bcb0',
         controller_address: '0x1c91da0223c763d2e0173243eadaa0a2ea47e704',
         monetary_policy_address: '0xb8687d7dc9d8fa32fabde63e19b2dbc9bb8b2138',
